@@ -1,0 +1,33 @@
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    volumes: [seaweed:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8333/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  pipeline:
+    build:
+      context: .
+      dockerfile: docker/pipeline.Dockerfile
+    depends_on:
+      seaweedfs: {condition: service_healthy}
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    volumes:
+      - metastore:/metastore
+      - ./scripts:/work/scripts:ro
+      - ./dbt:/work/dbt
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import pyspark,delta'"]
+      interval: 10s
+      retries: 5
+volumes:
+  seaweed:
+  metastore:

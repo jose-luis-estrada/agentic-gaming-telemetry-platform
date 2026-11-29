@@ -1,0 +1,4 @@
+name: spike
+version: "0.1"
+profile: spike
+model-paths: [models]
