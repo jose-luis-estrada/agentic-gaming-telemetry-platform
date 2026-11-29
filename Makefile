@@ -1,10 +1,13 @@
-.PHONY: install format lint typecheck test check
+.PHONY: install format format-check lint typecheck test check
 
 install:
 	uv sync
 
 format:
 	uv run ruff format .
+
+format-check:
+	uv run ruff format --check .
 
 lint:
 	uv run ruff check .
@@ -15,8 +18,4 @@ typecheck:
 test:
 	uv run pytest
 
-check:
-	uv run ruff check .
-	uv run ruff format --check .
-	uv run mypy
-	uv run pytest
+check: lint format-check typecheck test
