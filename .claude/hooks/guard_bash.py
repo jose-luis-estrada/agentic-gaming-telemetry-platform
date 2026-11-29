@@ -141,8 +141,26 @@ def _check_raw(command: str, branch: str | None) -> str | None:
     return None
 
 
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
+
+
+def _strip_heredoc_bodies(command: str) -> str:
+    """Drop heredoc body lines (up to the terminator); keep the command lines."""
+    kept: list[str] = []
+    terminators: list[str] = []
+    for line in command.split("\n"):
+        if terminators:
+            if line.strip() == terminators[0]:
+                terminators.pop(0)
+            continue
+        kept.append(line)
+        terminators = [m.group(2) for m in HEREDOC.finditer(line)]
+    return "\n".join(kept)
+
+
 def evaluate(command: str, current_branch: str | None) -> str | None:
     """Return a block reason, or None to allow the command."""
+    command = _strip_heredoc_bodies(command)
     try:
         tokens = _tokenize(command)
     except ValueError:

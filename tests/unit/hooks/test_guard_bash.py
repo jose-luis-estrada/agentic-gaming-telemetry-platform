@@ -47,6 +47,18 @@ import pytest
         ("gh api repos/o/r/pulls/1/merge -X PUT", "feat/a", True),
         ("gh api --method=PUT repos/o/r/pulls/1/merge", "feat/a", True),
         ("gh api repos/o/r/pulls/1", "feat/a", False),
+        (
+            "cat >> notes.md <<'EOF'\ngh pr merge 1\ngit push origin main\ncat .env\nEOF",
+            "main",
+            False,
+        ),
+        ("git commit -F - <<'EOF'\nmsg\nEOF", "main", True),
+        (
+            "git commit -m \"$(cat <<'EOF'\nmsg mentioning git push origin main\nEOF\n)\"",
+            "feat/a",
+            False,
+        ),
+        ("cat <<EOF\nx\nEOF\ngh pr merge 1", "feat/a", True),
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
