@@ -21,7 +21,7 @@ Use this stack, which passed every spike step:
 | Spark | `pyspark==3.5.3` (py4j 0.10.9.7), local mode |
 | Delta | `delta-spark==3.3.2` (PyPI) plus Maven jars `delta-spark_2.12-3.3.2`, `delta-storage-3.3.2` |
 | S3 connector | `hadoop-aws-3.3.4.jar` and `aws-java-sdk-bundle-1.12.262.jar` (the version hadoop-aws 3.3.4 declares in hadoop-project) |
-| dbt | `dbt-core==1.12.7`, `dbt-spark==1.11.1` (`[session]` extra), `method: session` |
+| dbt | `dbt-core==1.12.7`, `dbt-spark==1.11.1` (`[session]` extra), `method: session`. These were chosen by the resolver (requirements were unpinned) and recorded from `pip freeze` in the image; M1 must pin them exactly (with `dbt-adapters==1.24.6`, `dbt-common==1.39.0`) |
 | Object store | `chrislusf/seaweedfs:4.55` (multi-arch, index digest `sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9`), run as `weed server -s3` |
 
 Jar SHA-1 (each verified at build against Maven Central's `.sha1`):
@@ -46,17 +46,23 @@ Configuration that mattered:
 Pin pyspark to exactly 3.5.3, not the latest 3.5.x (see below).
 
 ## Alternatives
-- `pyspark==3.5.6` with `delta-spark==3.3.2`: failed (below). Delta 3.3.x is built against
-  Spark 3.5.3, and the newer Spark patch release breaks `CREATE OR REPLACE TABLE ... AS`.
+- `pyspark==3.5.6` with `delta-spark==3.3.2`: failed on `CREATE OR REPLACE TABLE ... AS` (below).
+  Observed: pyspark 3.5.6 fails, 3.5.3 passes; 3.5.4 and 3.5.5 were not tested. Assumption (not
+  verified): Delta 3.3.x was built and tested against an earlier 3.5.x patch.
 - Spark 4.0 / Delta 4.0: not tried, by Lead decision. Revisit later with its own ADR.
 - Working around the failure in dbt by overriding `create_table_as` to drop `OR REPLACE`:
   not needed once Spark is pinned to 3.5.3, so not pursued.
 
 ## Consequences
 - Easier: one verified set of versions, with checksums, for M1 to build against.
-- Harder: Spark is held at 3.5.3 behind newer 3.5.x patches until Delta publishes a release
+- Harder: Spark is held at 3.5.3 (the newest patch observed to work) behind newer 3.5.x patches until Delta publishes a release
   tested against them. Any Spark bump must re-run the spike checks.
 - Known limitations:
+  - Single-driver Delta on s3a: no `spark.delta.logStore` is set, so the default S3 single-driver
+    log store gives no mutual exclusion. Only one Spark driver may write to the lake at a time
+    (stages must run sequentially); multi-writer would need e.g. a DynamoDB-backed log store.
+  - Verified on arm64 only: the images and jars are not proven on amd64 (GitHub CI runners).
+    M1's CI integration job must re-run these checks on amd64.
   - dbt session mode runs Spark inside the dbt process. It is a dev and CI convenience only,
     not a production execution model.
   - Embedded Derby is single-process: two Spark processes cannot hold the metastore at the same
