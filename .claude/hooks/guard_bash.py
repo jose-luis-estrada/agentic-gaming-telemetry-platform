@@ -31,11 +31,22 @@ def _tokenize(command: str) -> list[str]:
     return list(lexer)
 
 
+def _is_redirect(token: str) -> bool:
+    return set(token) <= set("<>&") and ("<" in token or ">" in token)
+
+
 def _segments(tokens: list[str]) -> list[list[str]]:
     segments: list[list[str]] = [[]]
+    skip_target = False
     for token in tokens:
-        if token in OPERATORS:
+        if skip_target:
+            skip_target = False
+        elif token in OPERATORS:
             segments.append([])
+        elif _is_redirect(token):
+            if segments[-1] and segments[-1][-1].isdigit():
+                segments[-1].pop()  # fd number, e.g. the 2 in 2>&1
+            skip_target = True
         else:
             segments[-1].append(token)
     return [s for s in segments if s]
@@ -63,7 +74,8 @@ def _check_git(args: list[str], branch: str | None) -> str | None:
     refspecs = positional[1:]
     if not refspecs:
         return R_PUSH_MAIN if branch == PROTECTED else None
-    if any(_push_destination(r) == PROTECTED for r in refspecs):
+    protected = {PROTECTED, "HEAD", "@"} if branch == PROTECTED else {PROTECTED}
+    if any(_push_destination(r) in protected for r in refspecs):
         return R_PUSH_MAIN
     return None
 
