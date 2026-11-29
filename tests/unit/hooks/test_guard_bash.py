@@ -1,0 +1,49 @@
+import io
+import json
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+
+@pytest.mark.parametrize(
+    ("command", "branch", "blocked"),
+    [
+        ("git commit -m x", "main", True),
+        ("git commit --no-verify -m x", "feat/a", True),
+        ("git push origin main", "feat/a", True),
+        ("git push origin HEAD:main", "feat/a", True),
+        ("git push", "main", True),
+        ("git push -f origin feat/a:main", "feat/a", True),
+        ("gh pr merge 1", "feat/a", True),
+        ("cd sub && git commit -m x", "main", True),
+        ("ls; git push origin main", "feat/a", True),
+        ('bash -c "git commit -m x"', "main", True),
+        ("git commit -m x", "feat/a", False),
+        ("git push -u origin feat/main-menu", "feat/main-menu", False),
+        ("git log main..HEAD", "main", False),
+        ("git diff main", "feat/a", False),
+        ("git commit -m x", None, False),
+        ("echo hello", "main", False),
+    ],
+)
+def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
+    assert (guard_bash.evaluate(command, branch) is not None) is blocked
+
+
+def test_reason_mentions_rule(guard_bash: ModuleType) -> None:
+    assert "--no-verify" in guard_bash.evaluate("git commit --no-verify -m x", "feat/a")
+    assert "branch protection" in guard_bash.evaluate("git push origin main", "feat/a")
+
+
+def test_current_branch_outside_repo_is_none(guard_bash: ModuleType, tmp_path: Path) -> None:
+    assert guard_bash.current_branch(tmp_path) is None
+
+
+def test_main_blocks_with_exit_2(
+    guard_bash: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload = {"tool_input": {"command": "gh pr merge 1"}, "cwd": "."}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+    assert guard_bash.main() == 2
+    assert "gh pr merge" in capsys.readouterr().err

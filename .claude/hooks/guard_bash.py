@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Claude Code PreToolUse hook: block forbidden git/gh actions.
+
+Convenience guardrail only; server-side branch protection is the real guard.
+Runs under the host python3 (3.11), so keep it stdlib-only and 3.11-valid.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+PROTECTED = "main"
+SHELLS = {"bash", "sh", "zsh"}
+OPERATORS = {";", "&", "&&", "|", "||", "|&", ";;", "(", ")"}
+GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+
+R_COMMIT_MAIN = "git commit is not allowed on main; create a feature branch first."
+R_NO_VERIFY = "--no-verify is not allowed; fix the failing hook instead of skipping it."
+R_PUSH_MAIN = "pushing to main is not allowed; branch protection requires a pull request."
+R_PR_MERGE = "gh pr merge is not allowed; merging is done by a human."
+
+
+def _tokenize(command: str) -> list[str]:
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    return list(lexer)
+
+
+def _segments(tokens: list[str]) -> list[list[str]]:
+    segments: list[list[str]] = [[]]
+    for token in tokens:
+        if token in OPERATORS:
+            segments.append([])
+        else:
+            segments[-1].append(token)
+    return [s for s in segments if s]
+
+
+def _push_destination(refspec: str) -> str:
+    dest = refspec.lstrip("+").rsplit(":", 1)[-1]
+    return dest.removeprefix("refs/heads/")
+
+
+def _check_git(args: list[str], branch: str | None) -> str | None:
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in GIT_OPTS_WITH_VALUE else 1
+    if i >= len(args):
+        return None
+    sub, rest = args[i], args[i + 1 :]
+    if sub not in {"commit", "push"}:
+        return None
+    if "--no-verify" in rest:
+        return R_NO_VERIFY
+    if sub == "commit":
+        return R_COMMIT_MAIN if branch == PROTECTED else None
+    positional = [a for a in rest if not a.startswith("-")]
+    refspecs = positional[1:]
+    if not refspecs:
+        return R_PUSH_MAIN if branch == PROTECTED else None
+    if any(_push_destination(r) == PROTECTED for r in refspecs):
+        return R_PUSH_MAIN
+    return None
+
+
+def _check_segment(seg: list[str], branch: str | None) -> str | None:
+    i = 0
+    while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
+        i += 1  # leading VAR=value assignments
+    seg = seg[i:]
+    if not seg:
+        return None
+    if seg[0] in SHELLS:
+        for j, arg in enumerate(seg[1:-1], start=1):
+            if arg.startswith("-") and not arg.startswith("--") and "c" in arg:
+                return evaluate(seg[j + 1], branch)
+        return None
+    if seg[0] == "git":
+        return _check_git(seg[1:], branch)
+    if seg[0] == "gh" and seg[1:3] == ["pr", "merge"]:
+        return R_PR_MERGE
+    return None
+
+
+def _check_raw(command: str, branch: str | None) -> str | None:
+    if re.search(r"\bgh\s+pr\s+merge\b", command):
+        return R_PR_MERGE
+    if re.search(r"\bgit\b.*\b(commit|push)\b.*--no-verify", command):
+        return R_NO_VERIFY
+    if branch == PROTECTED and re.search(r"\bgit\s+commit\b", command):
+        return R_COMMIT_MAIN
+    if re.search(r"\bgit\b.*\bpush\b.*(?<![\w/.-])(\+?[^\s:]*:)?(refs/heads/)?main\b", command):
+        return R_PUSH_MAIN
+    return None
+
+
+def evaluate(command: str, current_branch: str | None) -> str | None:
+    """Return a block reason, or None to allow the command."""
+    try:
+        tokens = _tokenize(command)
+    except ValueError:
+        return _check_raw(command, current_branch)
+    for seg in _segments(tokens):
+        reason = _check_segment(seg, current_branch)
+        if reason:
+            return reason
+    return None
+
+
+def current_branch(cwd: Path) -> str | None:
+    """Current branch name; None outside a repo or on a detached HEAD."""
+    try:
+        result = subprocess.run(
+            ["git", "symbolic-ref", "--short", "-q", "HEAD"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    name = result.stdout.strip()
+    return name if result.returncode == 0 and name else None
+
+
+def main() -> int:
+    try:
+        payload = json.load(sys.stdin)
+        command = payload["tool_input"]["command"]
+        cwd = Path(payload.get("cwd") or ".")
+    except (ValueError, KeyError, TypeError):
+        return 0  # not a Bash call we understand; do not block
+    reason = evaluate(command, current_branch(cwd))
+    if reason:
+        print(f"Blocked by guard_bash: {reason}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
