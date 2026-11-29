@@ -5,15 +5,24 @@ from types import ModuleType
 
 import pytest
 
-HOOK_PATH = Path(__file__).resolve().parents[3] / ".claude" / "hooks" / "guard_bash.py"
+HOOKS_DIR = Path(__file__).resolve().parents[3] / ".claude" / "hooks"
+
+
+def load_hook(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, HOOKS_DIR / f"{name}.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 @pytest.fixture(scope="session")
 def guard_bash() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("guard_bash", HOOK_PATH)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["guard_bash"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_hook("guard_bash")
+
+
+@pytest.fixture(scope="session")
+def post_edit_quality() -> ModuleType:
+    return load_hook("post_edit_quality")

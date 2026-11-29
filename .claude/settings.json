@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge:*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push --force:*)"
+    ],
+    "ask": [
+      "Bash(docker compose down -v:*)",
+      "Bash(rm -rf:*)",
+      "Bash(gh api -X PUT:*)",
+      "Bash(gh api --method PUT:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_bash.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/post_edit_quality.py\""
+          }
+        ]
+      }
+    ]
+  }
+}
