@@ -151,11 +151,13 @@ rows: a new generator with the same seed will not reproduce the same rows.
   mypy on changed Python file; PreToolUse(Bash) → block `--no-verify`, any commit while on main,
   and any push whose refspec or upstream resolves to main. These are a convenience layer only:
   pattern rules are bypassable (e.g. `HEAD:main`), so **server-side branch protection is the real
-  guard**, documented as such.
+  guard for pushes and commits to `main`**, documented as such. It is not a backstop for merges (the agent uses the
+  Lead's gh credentials and protection requires 0 approvals); the "never merge" boundary rests on the hook, the deny
+  rule and instructions.
 - Quality tools: ruff (lint+format), mypy strict on `src/`, pytest tiers (unit / integration with
   Compose / e2e on `tiny`), dbt tests, pre-commit.
 - CI (GitHub Actions): `fast` (lint, types, unit), `integration` (Compose + tiny e2e + reconcile),
-  `dbt` (build + test). Branch protection on `main`: PR required, all three checks required, 0 approvals. The agent
+  `dbt` (build + test). Branch protection on `main`: PR required, 0 approvals. Required checks: `fast` in M0; `integration` and `dbt` become required in M1, once they contain real work (placeholder jobs would be a green check that verifies nothing). The agent
   works under the Lead's gh credentials, and GitHub forbids self-approval. The human gate is the
   Lead's review and merge, and the agent is denied `gh pr merge` (decided by the Lead).
 - PR template: summary, linked issue, review depth (deep/skim) with reason, verification evidence,

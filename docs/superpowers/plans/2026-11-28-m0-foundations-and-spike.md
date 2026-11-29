@@ -17,7 +17,27 @@
 - Hooks are stdlib-only (they must run before `uv sync`).
 - Never commit or push to `main`, never `--no-verify`, never `gh pr merge`, never read `.env*`.
 - **[LEAD APPROVAL]** marks steps that change GitHub settings or download images and dependencies beyond the approved set. Stop and ask there.
-- Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Every commit ends with a `Co-Authored-By:` line naming the model that actually wrote it (`Claude Sonnet 5.5 <noreply@anthropic.com>` for Sonnet implementers, `Claude Opus 5.5 <noreply@anthropic.com>` for the orchestrator), so git history shows the routing.
+
+## Model routing (requested by the Lead, 2026-11-28)
+The orchestrator stays on Opus. Every subagent dispatch names its `model` explicitly, because an omitted model inherits Opus. Fork-type subagents are not used for routine work, since they always run on Opus. Sonnet is the floor for implementers and reviewers: the plan's steps are prose plus signatures rather than complete code, and Superpowers 7.0.2 warns that the cheapest tier takes 2–3× the turns on multi-step work. Haiku is used only for read-only Explore lookups.
+
+| Task | Implementer | Task review | Why |
+|---|---|---|---|
+| 1 Skeleton | sonnet | sonnet | config, fully specified |
+| 2 Guard hook | sonnet | **opus** | security guardrail; a false negative defeats the approval boundary |
+| 3 Post-edit hook + settings | sonnet | **opus** | permissions/deny rules are security-sensitive |
+| 4 CI | sonnet | **opus** | supply chain (action SHA pins, token permissions) |
+| 5 Docs/templates | sonnet | sonnet | prose, low risk |
+| 6 PR + branch protection | orchestrator (opus) | Lead | needs Lead approvals; GitHub settings |
+| 7 Spike | sonnet | **opus** (ADR-0002) | version debugging escalates readily |
+| Final whole-branch review | — | **opus** | judgment task (Superpowers rule) |
+
+Escalation:
+- An implementer reports BLOCKED for lack of reasoning (not lack of context), or fix-loop round 4 is reached: re-dispatch one tier up (haiku → sonnet → opus).
+- Same failure twice on Opus: stop and bring it to the Lead.
+
+Every dispatch is logged in `docs/agentic-log/model-routing.md` (Task 5): task, role, model, tokens, tool uses, duration, outcome, escalation and reason.
 
 ## Spec deviation (flag to the Lead)
 The spec says all three CI checks (`fast`, `integration`, `dbt`) are required. In M0 only `fast` exists. Making placeholder jobs required would show a green check that verifies nothing, which counts as a weakened gate. So `integration` and `dbt` become required in M1, when they contain real work. The spec line is updated to match.
@@ -142,6 +162,7 @@ The spec says all three CI checks (`fast`, `integration`, `dbt`) are required. I
   - verified-vs-assumed labelling in PR text
   - the approved dependency list
   - where ADRs, specs, plans and the log live
+  - model routing: always pass `model` explicitly on subagent dispatch; policy lives in `docs/agentic-log/model-routing.md`
 - [ ] **Step 2:** Write `README.md`: one-paragraph purpose, status (M0), dev setup (`uv`, `make install`, `make check`), workflow summary, links to the spec, ADRs and log. Make no claims about features that don't exist yet.
 - [ ] **Step 3:** Write the ADR template (Status, Context, Decision, Alternatives, Consequences, Verification) and ADR-0001 (adopt ADRs, Lightweight Nygard format, numbering, superseding rule), plus the index.
 - [ ] **Step 4:** Write the agentic log:
@@ -151,6 +172,7 @@ The spec says all three CI checks (`fast`, `integration`, `dbt`) are required. I
     - "1 approval" was impossible under a single account
     - the hook deny rule could be bypassed with `HEAD:main`
   - `time.md` columns: Date, Session, Lead active min, Agent exec min, Notes. The Lead fills in the active minutes; the agent fills in the rest from session data.
+  - `model-routing.md`: the routing policy (copied from this plan's "Model routing" section) and a dispatch table (Date, Task, Role, Model, Tokens, Tool uses, Duration, Outcome, Escalated? and why). Seed it with the dispatches made so far, including the Opus builder-check reviewer from brainstorming (~26k tokens, 47 s).
 - [ ] **Step 5:** Write the PR template (Summary, Linked issue, Review depth deep|skim + why, Verification evidence, New dependencies, Verified vs assumed, Agentic-log entry) and the issue templates. Edit the spec's required-checks line.
 - [ ] **Step 6:** Run `make check`. Expected: pass (markdown is not linted in M0).
 - [ ] **Step 7:** Commit `docs: add CLAUDE.md, README, ADR-0001, agentic log and GitHub templates`.
