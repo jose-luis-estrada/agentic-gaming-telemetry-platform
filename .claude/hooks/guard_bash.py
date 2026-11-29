@@ -40,15 +40,19 @@ def _is_redirect(token: str) -> bool:
 def _segments(tokens: list[str]) -> list[list[str]]:
     segments: list[list[str]] = [[]]
     skip_target = False
+    read_redirect = False
     for token in tokens:
         if skip_target:
             skip_target = False
+            if read_redirect and _is_dotenv(token):
+                segments[-1].append(token)  # keep dotenv input redirects visible
         elif token in OPERATORS:
             segments.append([])
         elif _is_redirect(token):
             if segments[-1] and segments[-1][-1].isdigit():
                 segments[-1].pop()  # fd number, e.g. the 2 in 2>&1
             skip_target = True
+            read_redirect = "<" in token
         else:
             segments[-1].append(token)
     return [s for s in segments if s]
@@ -87,6 +91,20 @@ def _is_dotenv(token: str) -> bool:
     return (base == ".env" or base.startswith(".env.")) and base != ".env.example"
 
 
+def _non_envfile_values(seg: list[str]) -> list[str]:
+    """Tokens minus values handed to a tool via --env-file (contents not exposed)."""
+    out: list[str] = []
+    skip = False
+    for t in seg:
+        if skip:
+            skip = False
+        elif t == "--env-file":
+            skip = True
+        elif not t.startswith("--env-file="):
+            out.append(t)
+    return out
+
+
 def _is_env_setup_copy(seg: list[str]) -> bool:
     args = [a for a in seg[1:] if not a.startswith("-")]
     return (
@@ -115,7 +133,7 @@ def _check_segment(seg: list[str], branch: str | None) -> str | None:
     seg = seg[i:]
     if not seg:
         return None
-    if any(_is_dotenv(t) for t in seg) and not _is_env_setup_copy(seg):
+    if any(_is_dotenv(t) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(seg):
         return R_DOTENV
     if seg[0] in SHELLS:
         for j, arg in enumerate(seg[1:-1], start=1):
@@ -130,8 +148,10 @@ def _check_segment(seg: list[str], branch: str | None) -> str | None:
 
 
 def _check_raw(command: str, branch: str | None) -> str | None:
-    if re.search(r"\bgh\s+pr\s+merge\b", command):
+    if re.search(r"\bgh\b.*\bpr\s+merge\b", command):
         return R_PR_MERGE
+    if any(_is_dotenv(t) for t in re.split(r"[\s;&|()<>'\"`]+", command)):
+        return R_DOTENV
     if re.search(r"\bgit\b.*\b(commit|push)\b.*--no-verify", command):
         return R_NO_VERIFY
     if branch == PROTECTED and re.search(r"\bgit\s+commit\b", command):
@@ -141,7 +161,7 @@ def _check_raw(command: str, branch: str | None) -> str | None:
     return None
 
 
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
 
 
 def _strip_heredoc_bodies(command: str) -> str:

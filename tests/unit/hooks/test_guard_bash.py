@@ -59,6 +59,15 @@ import pytest
             False,
         ),
         ("cat <<EOF\nx\nEOF\ngh pr merge 1", "feat/a", True),
+        ("cat < .env", "feat/a", True),
+        ("< .env cat", "feat/a", True),
+        ("cat < .env.example", "feat/a", False),
+        ("cat <<<EOF\ngit push origin main", "feat/a", True),
+        ('cat <<< "word"\ngh pr merge 1', "feat/a", True),
+        ("docker compose --env-file .env config", "feat/a", False),
+        ("docker compose --env-file=.env up -d", "feat/a", False),
+        ("echo $'a\\'b' ; cat .env", "feat/a", True),
+        ("echo $'a\\'b' ; gh -R x/y pr merge 1", "feat/a", True),
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
