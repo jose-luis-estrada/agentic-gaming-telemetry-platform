@@ -4,6 +4,8 @@
       "Bash(gh pr merge:*)",
       "Read(./.env)",
       "Read(./.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
       "Bash(git push origin main:*)",
       "Bash(git push --force:*)"
     ],

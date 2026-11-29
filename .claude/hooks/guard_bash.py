@@ -23,6 +23,8 @@ R_COMMIT_MAIN = "git commit is not allowed on main; create a feature branch firs
 R_NO_VERIFY = "--no-verify is not allowed; fix the failing hook instead of skipping it."
 R_PUSH_MAIN = "pushing to main is not allowed; branch protection requires a pull request."
 R_PR_MERGE = "gh pr merge is not allowed; merging is done by a human."
+R_DOTENV = "reading .env files is not allowed; secrets stay out of the agent context."
+GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
 
 
 def _tokenize(command: str) -> list[str]:
@@ -80,6 +82,32 @@ def _check_git(args: list[str], branch: str | None) -> str | None:
     return None
 
 
+def _is_dotenv(token: str) -> bool:
+    base = token.rsplit("/", 1)[-1]
+    return (base == ".env" or base.startswith(".env.")) and base != ".env.example"
+
+
+def _is_env_setup_copy(seg: list[str]) -> bool:
+    args = [a for a in seg[1:] if not a.startswith("-")]
+    return (
+        seg[0] == "cp"
+        and len(args) == 2
+        and args[0].endswith(".env.example")
+        and (args[1].rsplit("/", 1)[-1] == ".env")
+    )
+
+
+def _check_gh(args: list[str]) -> str | None:
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in GH_OPTS_WITH_VALUE else 1
+    if args[i : i + 2] == ["pr", "merge"]:
+        return R_PR_MERGE
+    if args[i : i + 1] == ["api"] and any(a.rstrip("/").endswith("/merge") for a in args[i + 1 :]):
+        return R_PR_MERGE
+    return None
+
+
 def _check_segment(seg: list[str], branch: str | None) -> str | None:
     i = 0
     while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
@@ -87,6 +115,8 @@ def _check_segment(seg: list[str], branch: str | None) -> str | None:
     seg = seg[i:]
     if not seg:
         return None
+    if any(_is_dotenv(t) for t in seg) and not _is_env_setup_copy(seg):
+        return R_DOTENV
     if seg[0] in SHELLS:
         for j, arg in enumerate(seg[1:-1], start=1):
             if arg.startswith("-") and not arg.startswith("--") and "c" in arg:
@@ -94,8 +124,8 @@ def _check_segment(seg: list[str], branch: str | None) -> str | None:
         return None
     if seg[0] == "git":
         return _check_git(seg[1:], branch)
-    if seg[0] == "gh" and seg[1:3] == ["pr", "merge"]:
-        return R_PR_MERGE
+    if seg[0] == "gh":
+        return _check_gh(seg[1:])
     return None
 
 
