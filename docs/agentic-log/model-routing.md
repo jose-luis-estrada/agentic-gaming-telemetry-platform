@@ -1,0 +1,42 @@
+# Model routing
+
+The orchestrator stays on Opus. Every subagent dispatch names its `model` explicitly, because an omitted model inherits Opus. Fork-type subagents are not used for routine work, since they always run on Opus. Sonnet is the floor for implementers and reviewers: the plan's steps are prose plus signatures rather than complete code, and Superpowers 7.0.2 warns that the cheapest tier takes 2-3x the turns on multi-step work. Haiku is used only for read-only Explore lookups.
+
+| Task | Implementer | Task review | Why |
+|---|---|---|---|
+| 1 Skeleton | sonnet | sonnet | config, fully specified |
+| 2 Guard hook | sonnet | **opus** | security guardrail; a false negative defeats the approval boundary |
+| 3 Post-edit hook + settings | sonnet | **opus** | permissions/deny rules are security-sensitive |
+| 4 CI | sonnet | **opus** | supply chain (action SHA pins, token permissions) |
+| 5 Docs/templates | sonnet | sonnet | prose, low risk |
+| 6 PR + branch protection | orchestrator (opus) | Lead | needs Lead approvals; GitHub settings |
+| 7 Spike | sonnet | **opus** (ADR-0002) | version debugging escalates readily |
+| Final whole-branch review | - | **opus** | judgment task (Superpowers rule) |
+
+Escalation:
+- An implementer reports BLOCKED for lack of reasoning (not lack of context), or fix-loop round 4 is reached: re-dispatch one tier up (haiku, sonnet, opus).
+- Same failure twice on Opus: stop and bring it to the Lead.
+
+## Dispatch table
+
+Every dispatch is logged here. Rows for T5 and later are appended by the controller.
+
+| Date | Task | Role | Model | Tokens | Tool uses | Duration | Outcome | Escalated? |
+|---|---|---|---|---|---|---|---|---|
+| 2026-11-28 | brainstorm | builder-check reviewer | opus (inherited, no model set) | 25,922 | 1 | 47 s | 6 questions, 4 technical corrections | n/a |
+| 2026-11-28 | T1 | implementer | sonnet | 37,718 | 7 | 29 s | DONE 32204a1 | no |
+| 2026-11-28 | T1 | task reviewer | sonnet | 41,650 | 6 | 17 s | Approved, 3 minor | no |
+| 2026-11-28 | T2 | implementer | sonnet | 41,701 | 6 | 44 s | DONE 65f740b (self-reported gap: `git commit -n`) | no |
+| 2026-11-28 | T2 | task reviewer | opus | 47,313 | 3 | 64 s | Needs fixes: 2 Important (HEAD push on main; 2>&1 redirection bypass), 7 minor | no |
+| 2026-11-28 | T2 | fix round 1 implementer (resumed) | sonnet | 45,346 | 3 | 18 s | DONE 93f011b | no |
+| 2026-11-28 | T2 | scoped re-review | sonnet | 39,304 | 3 | 17 s | 2/2 ADDRESSED | no |
+| 2026-11-28 | T3 | implementer | sonnet | 41,037 | 6 | 30 s | DONE 6c40fe4 | no |
+| 2026-11-28 | T3 | task reviewer | opus | 50,510 | 4 | 81 s | Approved + 1 Important (deny rules miss Bash dotenv reads and gh -R / gh api merge paths), 6 minor | no |
+| 2026-11-28 | T3 | fix round 1 implementer (resumed x2) | sonnet | 48,189 + 52,615 | 4 + 8 | 20 s + 50 s | DONE 75438a6, 0f4f8b9 (incl. live heredoc false positive) | no |
+| 2026-11-28 | T3 | scoped re-review r1 | opus | 47,193 | 4 | 67 s | 1/2 addressed; found new here-string bypass | no |
+| 2026-11-28 | T3 | fix round 2 implementer (resumed) | sonnet | 57,578 | 3 | 24 s | DONE 478c92a | no |
+| 2026-11-28 | T3 | scoped re-review r2 | opus | 43,162 | 5 | 38 s | 4/4 ADDRESSED | no |
+| 2026-11-28 | T4 | implementer | sonnet | 35,835 | 5 | 18 s | DONE 08e13e9 | no |
+| 2026-11-28 | T4 | task reviewer | opus | 41,175 | 4 | 37 s | Needs fixes: 1 Important (nonexistent setup-uv input python-version-file), 3 minor | no |
+| 2026-11-28 | T4 | fix round 1 implementer (resumed) | sonnet | 37,425 | 2 | 9 s | DONE fa76fcf | no |
+| 2026-11-28 | T4 | scoped re-review | sonnet | 35,441 | 3 | 7 s | 1/1 ADDRESSED | no |
