@@ -1,6 +1,6 @@
 # 0002. Stack versions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 
 ## Context
