@@ -15,7 +15,7 @@ pipeline arrives in later milestones (see the spec).
 Requires [uv](https://docs.astral.sh/uv/).
 
 ```
-make install   # uv sync
+make install   # uv sync, and installs the pre-commit hook
 make check     # lint, format-check, typecheck, test
 ```
 

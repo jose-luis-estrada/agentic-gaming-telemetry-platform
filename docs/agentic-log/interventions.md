@@ -16,3 +16,5 @@ Cases where agent work needed correction. "Caught by" is one of: hook, CI, test,
 | 2026-11-28 | T3 heredoc fix (Sonnet) | Fix introduced a new bypass: here-string `<<<` hid all following lines; `cat < .env` still allowed | AI review (Opus scoped re-review) | Fixed 478c92a |
 | 2026-11-28 | T4 CI (Sonnet; induced by controller dispatch wording) | Nonexistent setup-uv input `python-version-file` (silent warning each run) | AI review (Opus task review, checked against action.yml at pinned SHA) | Fixed fa76fcf |
 | 2026-11-28 | T1 Makefile | `check` duplicated sub-target commands (CI/local drift risk) | AI review (Sonnet task review, minor) | Folded into T4 |
+| 2026-11-28 | Final whole-branch reviewer (Opus) attempted `rm -rf` on a directory during clean-checkout verification | Destructive command | Lead (via `ask` permission rule prompt) | Lead declined; instructed `mktemp -d` fresh temp dir instead; verification re-run there, nothing deleted |
+| 2026-11-28 | Docs (T3/T5) | Docs claimed branch protection backstops merges; false under single-account, 0-approval setup | AI review (final whole-branch, Opus) | Docs corrected (this fix wave) |

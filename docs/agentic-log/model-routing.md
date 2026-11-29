@@ -19,7 +19,7 @@ Escalation:
 
 ## Dispatch table
 
-Every dispatch is logged here. Rows for T5 and later are appended by the controller.
+Every dispatch is logged here. Rows after the final review are appended by the controller.
 
 | Date | Task | Role | Model | Tokens | Tool uses | Duration | Outcome | Escalated? |
 |---|---|---|---|---|---|---|---|---|
@@ -40,3 +40,6 @@ Every dispatch is logged here. Rows for T5 and later are appended by the control
 | 2026-11-28 | T4 | task reviewer | opus | 41,175 | 4 | 37 s | Needs fixes: 1 Important (nonexistent setup-uv input python-version-file), 3 minor | no |
 | 2026-11-28 | T4 | fix round 1 implementer (resumed) | sonnet | 37,425 | 2 | 9 s | DONE fa76fcf | no |
 | 2026-11-28 | T4 | scoped re-review | sonnet | 35,441 | 3 | 7 s | 1/1 ADDRESSED | no |
+| 2026-11-28 | T5 | implementer | sonnet | 54,214 | 16 | 57 s | DONE 4d705e3 | no |
+| 2026-11-28 | T5 | task reviewer | sonnet | 55,766 | 9 | 25 s | Approved, 3 minor | no |
+| 2026-11-28 | final | whole-branch reviewer | opus | 83,985 | 13 | 848 s (incl. wait on Lead permission prompt) | Ready to merge; 5 minor; clean-clone make check ✅ (after Lead mktemp instruction) | no |

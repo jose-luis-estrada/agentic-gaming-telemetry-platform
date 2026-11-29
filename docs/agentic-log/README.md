@@ -28,4 +28,6 @@ exit=2
 `ruff format` ran first and auto-fixed formatting, as intended.
 
 The guard hook was also seen live in a Claude Code session, where it blocked a Bash call (a false positive on
-heredoc text, since fixed). Hooks are a convenience layer, and server-side branch protection is the real guard.
+heredoc text, since fixed). Hooks are a convenience layer. Server-side branch protection is the real guard for pushes and commits to `main`, but
+not a backstop for merges: the agent uses the Lead's gh credentials and protection requires 0 approvals, so the
+"never merge" boundary rests on the guard hook, the deny rule and instructions.

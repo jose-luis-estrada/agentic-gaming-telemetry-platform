@@ -11,3 +11,4 @@ dbt/target/
 dbt/logs/
 metastore_db/
 spark-warehouse/
+.claude/settings.local.json

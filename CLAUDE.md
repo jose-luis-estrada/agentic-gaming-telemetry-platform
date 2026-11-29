@@ -12,8 +12,13 @@ Project instructions for the coding agent. Spec: `docs/superpowers/specs/2026-11
 - **Never:** merge, push or commit to `main`, skip hooks with `--no-verify`, read `.env*` files (`.env.example` is fine).
 
 Hooks (`.claude/hooks/`) and `.claude/settings.json` deny/ask rules are a convenience layer. Pattern rules are
-bypassable, so server-side branch protection on `main` is the real guard. The guard hook is live in agent
+bypassable, so server-side branch protection on `main` is the real guard for pushes and commits. It is not a
+backstop for merges: the agent uses the Lead's gh credentials and protection requires 0 approvals, so the
+"never merge" boundary rests on the guard hook, the deny rule and these instructions. The guard hook is live in agent
 sessions: heredoc and quoted text are tolerated, but do not write forbidden commands literally in Bash calls.
+The guard reads the current branch before the command runs, so switch branch and commit in separate Bash calls.
+`.env.example` is denied to the Read tool by the `Read(./.env.*)` / `Read(**/.env.*)` rules (deny rules cannot carve
+exceptions); read it with `cat .env.example` via Bash instead (the guard allows it).
 
 ## Lead checkpoints the agent must never do
 1. Diagnose a deliberately broken s3a config.
@@ -22,7 +27,7 @@ sessions: heredoc and quoted text are tolerated, but do not write forbidden comm
 4. M0 only: the Lead push drill.
 
 ## Commands
-- `make install` - `uv sync`
+- `make install` - `uv sync` and install the pre-commit hook
 - `make check` - lint, format-check, typecheck, test (run before every commit; CI job `fast` runs the same)
 - `make format`, `make lint`, `make typecheck`, `make test` - individual steps
 
