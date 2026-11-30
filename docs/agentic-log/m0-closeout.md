@@ -21,8 +21,8 @@ PR #1 (spec and plan) merged before branch protection was applied, so no require
 
 27 subagent dispatches, 1.29M subagent tokens (Opus 30%), about 39 min of subagent time. Lead active time and
 the per-session split are in [time.md](time.md); per-dispatch detail is in [model-routing.md](model-routing.md).
-19 interventions are logged in [interventions.md](interventions.md): AI review caught 8, the builder check 4, the guard hook 3
-(false positives), controller self-checks 3, and the Lead 1.
+21 interventions are logged in [interventions.md](interventions.md): AI review caught 8, the builder check 4, the guard hook 3
+(false positives), the Lead 3, and controller self-checks 3.
 
 ## Known limitations
 
@@ -32,7 +32,8 @@ the per-session split are in [time.md](time.md); per-dispatch detail is in [mode
   must run in sequence.
 - The stack is verified on arm64 (Mac) only; the amd64 CI image build arrives in M1.
 - dbt-spark `session` mode is dev-only; the Derby metastore is single-process.
-- The SeaweedFS STS log error seen in the spike is harmless but noisy.
+- SeaweedFS 4.55 logs an STS error at startup (`no signing key found for STS service`). It did not affect the
+  operations the spike tested (S3 requests with static keys), but its cause and impact remain uninvestigated.
 
 ## Unverified assumptions
 
