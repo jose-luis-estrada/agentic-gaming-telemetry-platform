@@ -6,4 +6,5 @@ durations in [model-routing.md](model-routing.md) (subagent time only; orchestra
 | Date | Session | Lead active min | Agent exec min | Notes |
 |---|---|---|---|---|
 | 2026-11-27/28 | Brainstorming, design and plan (orchestrator Opus) | 120 | ~0.8 | Only the builder-check reviewer dispatch (47 s) is measured; orchestrator time not captured |
-| 2026-11-28 | M0 Tasks 1-5, subagent-driven | 45 | ~1.4 | T1-T4 dispatches total about 9.5 min (570 s) of subagent time; T5 adds 82 s (implementer 57 s + reviewer 25 s); final review appended by the controller |
+| 2026-11-28 | M0 Tasks 1-5, subagent-driven | 45 | ~25.7 | T1-T5 dispatches 652 s (~10.9 min); final review 848 s (includes a wait on a Lead permission prompt) plus fix wave and re-review 42 s. Corrected at M0 closeout (was ~1.4, an arithmetic error) |
+| 2026-11-29 | M0 Tasks 6-7: PRs, branch protection, spike and ADR-0002 | 90 (retrospective estimate, not measured) | ~12.7 | Lead: review, learning, decisions, branch protection validation, push drill, Git troubleshooting, closeout review. Agent: T7 dispatches 761 s (spike 686 s incl. image builds; ADR review, fix and re-review 75 s); T6 was orchestrator-only (not captured) |
