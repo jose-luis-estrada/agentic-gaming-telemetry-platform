@@ -4,7 +4,8 @@ Project instructions for the coding agent. Spec: `docs/superpowers/specs/2026-11
 
 ## Roles
 - **Lead** (human): reviews and merges PRs, owns GitHub settings, approves new dependencies, does the Lead checkpoints below.
-- **Agent** (you): implements on feature branches via the Superpowers flow (spec, plan, subagent-driven development with TDD, agent code review, PR). The Lead reviews and merges.
+- **Agent** (you): plans, implements and fixes directly on feature branches (spec, plan, inline execution with TDD,
+  one independent review per round, PR). The Lead reviews and merges.
 
 ## Autonomy boundaries (spec section 7)
 - **May do without asking:** create branches, commit, push feature branches, open PRs, run local Docker.
@@ -43,6 +44,26 @@ exceptions); read it with `cat .env.example` via Bash instead (the guard allows 
 - Specs: `docs/superpowers/specs/`; plans: `docs/superpowers/plans/`
 - ADRs: `docs/adr/` (template and index there)
 - Evidence log: `docs/agentic-log/` (`interventions.md`, `time.md`, `model-routing.md`)
+
+## PR review (effective 2026-12-02, after M0)
+- The main agent does planning, implementation and fixes. Subagents are used only for review: exactly one
+  `code-reviewer` (`.claude/agents/code-reviewer.md`, read-only) per review round, never several in parallel.
+  Any other subagent needs the Lead's explicit approval. When a Superpowers plan asks for an execution
+  method, choose inline (`superpowers:executing-plans`).
+- Every PR, docs-only included, gets a review before it is called ready. Dispatch the `code-reviewer` with
+  the `superpowers:requesting-code-review` template and a review package written outside the repo: PR number,
+  PR head SHA from `gh pr view`, local `HEAD`, `git status --porcelain` (must be empty), commit list, full diff.
+  The checkout must be at the PR head while the reviewer runs.
+- Model: Sonnet by default. Opus for security-sensitive changes (hooks, permissions, CI, credentials, IAM,
+  Terraform), per `docs/agentic-log/model-routing.md`.
+- Evaluate every finding with `superpowers:receiving-code-review`; record a reason for each one rejected.
+  Fix blocking findings within the approved scope and rerun `make check`. Material fixes get a follow-up
+  review round; after 3 rounds, stop and bring it to the Lead.
+- Ready to merge only when the reviewed SHA equals the PR head and required CI is green on that SHA.
+- Keep PRs small and focused: review happens per PR, not per task.
+- Report every PR with the PR template's executive summary, in the PR body and in the session.
+- Log each review round in `model-routing.md` (model, tokens, duration, verdict, finding counts) and changes it
+  caused in `interventions.md`. Token or cost savings of this workflow are unverified until M1 data exists.
 
 ## Model routing
 Always pass `model` explicitly on every subagent dispatch, because an omitted model inherits the orchestrator's.
