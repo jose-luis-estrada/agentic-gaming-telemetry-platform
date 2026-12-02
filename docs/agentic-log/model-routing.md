@@ -71,8 +71,9 @@ dispatch records' milliseconds rounded to the nearest second (final review: 847,
 ## Review dispatches (after M0)
 
 One row per review round. The first row predates the current policy: it used a general-purpose subagent,
-and PR #4 merged before its fixes; those fixes go in a follow-up PR. Tokens and duration come from the subagent's completion record (duration rounded to
-the nearest second). Findings are counted as Critical/Important/Minor.
+and PR #4 merged at the reviewed SHA before its fixes (verified with `gh pr view 4`); those fixes go in a
+follow-up PR. Tokens and duration come from the subagent's completion record (duration rounded to the nearest
+second). Findings are counted as Critical/Important/Minor.
 
 | Date | PR | Round | Model | Tokens | Tool uses | Duration | Verdict | Findings C/I/M | Reviewed SHA |
 |---|---|---|---|---|---|---|---|---|---|

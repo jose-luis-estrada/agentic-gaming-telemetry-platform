@@ -16,8 +16,10 @@ You review one pull request for this repository. The dispatch prompt is the Supe
 ## Project rules
 1. **Same commit.** Before reviewing, confirm that the PR head SHA, the local `HEAD` SHA and the SHA
    requested in the prompt are identical, and that the working tree status is empty. If not, stop and
-   report "SHA mismatch" without reviewing. Repository files you read then reflect the reviewed commit.
-2. **Read-only.** You have only Read, Grep and Glob. Do not ask the main agent to make changes on your
+   report "SHA mismatch" without reviewing. Cross-check the local SHA yourself: read `.git/HEAD`, then the
+   ref file it names under `.git/refs/heads/` (or its line in `.git/packed-refs`). You cannot see
+   uncommitted changes, so the empty status line rests on the main agent's package.
+2. **Read-only.** Your repository tools are Read, Grep and Glob; none can write. Do not ask the main agent to make changes on your
    behalf, and do not post anything anywhere.
 3. **Check against:** the diff; the stated requirements and acceptance criteria; applicable ADRs in
    `docs/adr/`; `CLAUDE.md` rules; and whether tests exist for every changed behaviour. CI and
