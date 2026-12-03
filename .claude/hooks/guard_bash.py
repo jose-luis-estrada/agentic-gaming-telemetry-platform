@@ -183,7 +183,7 @@ def _check_segment(seg: list[str], branch: str | None, prose_ok: bool = False) -
     if seg[0] in SHELLS:
         for j, arg in enumerate(seg[1:-1], start=1):
             if arg.startswith("-") and not arg.startswith("--") and "c" in arg:
-                return evaluate(seg[j + 1], branch)
+                return evaluate(seg[j + 1], branch, allow_prose=False)  # output may be run
         return None
     if seg[0] == "git":
         return _check_git(seg[1:], branch)
@@ -223,7 +223,7 @@ def _strip_heredoc_bodies(command: str) -> str:
     return "\n".join(kept)
 
 
-def evaluate(command: str, current_branch: str | None) -> str | None:
+def evaluate(command: str, current_branch: str | None, allow_prose: bool = True) -> str | None:
     """Return a block reason, or None to allow the command."""
     command = _strip_heredoc_bodies(command)
     try:
@@ -231,7 +231,7 @@ def evaluate(command: str, current_branch: str | None) -> str | None:
     except ValueError:
         return _check_raw(command, current_branch)
     segments = _segments(tokens)
-    prose_ok = _prose_allowed(tokens, segments)
+    prose_ok = allow_prose and _prose_allowed(tokens, segments)
     for seg in segments:
         reason = _check_segment(seg, current_branch, prose_ok)
         if reason:

@@ -103,6 +103,10 @@ import pytest
         ('echo "cat infra/.env"; eval "$_"', "feat/a", True),
         ('x=` echo "cat infra/.env" `; $x', "feat/a", True),
         ('mkfifo f; sh < f & echo "cat infra/.env" > f', "feat/a", True),
+        # A nested shell never gets the prose exemption (PR #7 r3).
+        ("sh -c 'echo \"cat infra/.env\"' | sh", "feat/a", True),
+        ("bash -c \"echo 'cat infra/.env'\" | bash", "feat/a", True),
+        ("$(sh -c 'echo \"cat infra/.env\"')", "feat/a", True),
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
