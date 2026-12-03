@@ -3,8 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (inline, per `CLAUDE.md` "PR review").
 > Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One command runs generate → Bronze → quarantine → Silver → Gold on SeaweedFS with Delta, and `make reconcile`
-proves every layer against the manifest's ground truth (spec section 9, M1).
+**Goal:** One command runs generate → Bronze → quarantine → Silver → Gold on SeaweedFS with Delta, and
+`make reconcile` proves every layer against the manifest's ground truth (spec section 9, M1).
 
 **Architecture:** Two Compose services (SeaweedFS, pipeline). The pipeline image bakes the ADR-0002 stack and one
 `spark-defaults.conf`, shared by the PySpark stages and the dbt-spark session. PySpark owns landing → Bronze and the
@@ -14,7 +14,8 @@ Derby process), driven by `make`.
 **Tech Stack:** Python 3.12/uv, pyspark 3.5.3, delta-spark 3.3.2, hadoop-aws 3.3.4, dbt-core 1.12.7 +
 dbt-spark[session] 1.11.1, SeaweedFS 4.55, pydantic, pyyaml, numpy, pyarrow, Docker Compose, GitHub Actions.
 
-**Spec:** `docs/superpowers/specs/2026-11-28-platform-design.md` (sections 5, 5a, 6, 9 M1). **Stack:** `docs/adr/0002-stack-versions.md`.
+**Spec:** `docs/superpowers/specs/2026-11-28-platform-design.md` (sections 5, 5a, 6, 9 M1).
+**Stack:** `docs/adr/0002-stack-versions.md`.
 
 ## Global Constraints
 - Versions exactly as ADR-0002: pyspark==3.5.3 (not newer), delta-spark==3.3.2, dbt-core==1.12.7, dbt-spark==1.11.1,
@@ -24,7 +25,8 @@ dbt-spark[session] 1.11.1, SeaweedFS 4.55, pydantic, pyyaml, numpy, pyarrow, Doc
 - Environment differences only via `config/environments/*.yaml` + env vars; business logic never imports them.
 - Stages strictly sequential; one Spark driver writes to the lake at a time.
 - Docker ≤ 8 GB total; Spark driver ~4 GB at dev scale.
-- Secrets: `.env` (gitignored), `.env.example` committed with local dummy credentials. The agent never reads or creates `.env`.
+- Secrets: `.env` (gitignored), `.env.example` committed with local dummy credentials.
+  The agent never reads or creates `.env`.
 - Logging: stdlib `logging` with a JSON formatter; no logging dependency.
 - mypy strict on `src/`; `make check` before every commit; TDD (failing test first).
 - Lead checkpoints (s3a diagnosis, one Gold model + tests, kill-mid-write drill) are never done by the agent.
@@ -80,17 +82,19 @@ Diagnosis (2026-12-03, **verified**): both M0 false positives (`interventions.md
 
 **Interfaces:**
 - Produces: `_reads_dotenv(token: str, as_text: bool) -> bool`. A token containing `$(` or a backtick is scanned
-  word by word (command substitution). A multi-word token is prose only when it is an argument of `echo`/`printf`
-  whose output is not piped, in a command with no unquoted parentheses (substitution, subshell, process
-  substitution) and no `printf -v` (`as_text`, tightened after PR #7 review round 1); every other token keeps the existing fail-closed path check, so
-  `eval "cat infra/.env"` and `echo "cat .env" | sh` stay blocked. (Ruling 2026-12-03: the first draft exempted
-  every multi-word token, which would have allowed `eval "cat infra/.env"`.)
+  word by word (command substitution). A multi-word token is prose (`as_text`) only when the whole command just
+  prints: every segment is `echo`/`printf` (no `printf -v`), with no substitution, subshell or process substitution
+  (`_prose_allowed`). Every other token keeps the existing fail-closed path check, so `eval "cat infra/.env"` and
+  `echo "cat infra/.env" | sh` stay blocked. Rulings 2026-12-03: the first draft exempted every multi-word token
+  (would allow `eval`); PR #7 review rounds 1-2 showed that listing dangerous shapes leaks, hence the whole-command
+  rule.
   The `ENV_FILE` fallback (D1) is created in Task 2, where Compose first uses it.
 
 - [ ] **Step 1: Failing tests** in `test_evaluate` parametrization:
   allowed: `echo "path foo/.env.local is ignored"`, `printf '%s\n' "see docs/.env.local for details" >> notes.md`,
   `echo "a" && printf "copy to infra/.env.prod later"`;
-  still blocked: `cat ".env"`, `cat 'foo/.env.local'`, `echo ".env"`, `echo "$(cat .env)"`, ``echo "x `cat infra/.env.local` y"``,
+  still blocked: `cat ".env"`, `cat 'foo/.env.local'`, `echo ".env"`, `echo "$(cat .env)"`,
+  ``echo "x `cat infra/.env.local` y"``,
   `ls "$(cat .env)"`, `bash -c "cat .env"`, `eval "cat infra/.env"`, `echo "cat infra/.env" | sh`,
   `cat .env.example .env`, prose followed by `; cat .env`.
 - [ ] **Step 2:** `uv run pytest tests/unit/hooks/test_guard_bash.py -v`: the 3 allowed cases FAIL, and so do the
@@ -138,7 +142,8 @@ and CI `fast` need no Docker.
   `.env` (checked in a `mktemp -d` copy by a human or in CI, since the agent never creates `.env`).
 - [ ] **Step 4:** `make up && make test-integration` passes on arm64; record peak `docker stats`.
 - [ ] **Step 5:** ADR-0003 records the ADR-0002 follow-ups: checksums now in code, hadoop-aws 3.3.4 matches
-  pyspark 3.5.3's bundled Hadoop (verified by listing `pyspark/jars/hadoop-client-*` in the image), exact pins in `uv.lock`.
+  pyspark 3.5.3's bundled Hadoop (verified by listing `pyspark/jars/hadoop-client-*` in the image),
+  exact pins in `uv.lock`.
 - [ ] **Step 6:** PR, Opus review. **Lead checkpoint 1** (broken s3a config) can run once this merges.
 
 ### Task 3: Environment seam, JSON logging, source contracts (PR 3)
@@ -235,14 +240,16 @@ Incremental `merge` on the grain, recomputing only identities present in new Bro
 
 ### Task 8: Reconcile and one-command pipeline (PR 8)
 
-**Files:** Create `src/telemetry/reconcile/{__init__,checks}.py`, `tests/unit/reconcile/`, `tests/e2e/test_pipeline_tiny.py`.
+**Files:** Create `src/telemetry/reconcile/{__init__,checks}.py`, `tests/unit/reconcile/`,
+`tests/e2e/test_pipeline_tiny.py`.
 Modify `Makefile`.
 
 **Interfaces:** `reconcile(spark, truth: GroundTruth) -> list[CheckResult(name, expected, actual, ok)]`; CLI exits
 non-zero if any check fails and logs each check as JSON. Checks (spec section 9): Bronze = rows × (1 + dup)
 (dev 5,050,000); Silver = distinct + out-of-window − quarantined (dev 5,000,005); zero old-schema events at or after
 the first drift event; late fraction 2.5% ± 0.5%; hot game share 0.37 ± 0.02; Gold within + late_after_close =
-Silver; quarantine = seeded invalid rows. `make pipeline PROFILE=…` runs generate → ingest → gate → `dbt build` →
+Silver; quarantine = seeded invalid rows. `make pipeline PROFILE=…` runs generate → ingest → gate →
+`dbt build` →
 `dbt docs generate` → reconcile, in sequence; `make reconcile` runs only the last.
 
 - [ ] Tests first: unit checks with fabricated counts (pass, each failure, tolerance edges); e2e tiny pipeline green,
@@ -265,7 +272,8 @@ Silver; quarantine = seeded invalid rows. `make pipeline PROFILE=…` runs gener
 `docs/agentic-log/m1-closeout.md`, release notes draft, outstanding review rows.
 
 - [ ] Clean-clone check in a `mktemp -d` clone following the README only (the human `cp` step is the Lead's), then
-  `make up && make pipeline PROFILE=dev`. Known limitations listed. Closeout maps every spec section 9 criterion to evidence.
+  `make up && make pipeline PROFILE=dev`. Known limitations listed.
+  Closeout maps every spec section 9 criterion to evidence.
 - [ ] **[LEAD]** Lead checkpoints 1-3 done; the Lead tags `v0.1.0` and publishes the release notes.
 
 ## Lead decisions (2026-12-03)
