@@ -1,6 +1,9 @@
 # Interventions
 
-Cases where agent work needed correction. "Caught by" is one of: hook, CI, test, AI review, Lead, builder check.
+Cases where agent work needed correction. "Caught by" is one of: hook, CI, test, AI review, Lead, builder check,
+controller (the orchestrating or main agent checking its own work).
+
+## M0 (2026-11-28 to 2026-11-30, historical)
 
 | Date | Agent action | Issue | Caught by | Resolution |
 |---|---|---|---|---|
@@ -23,5 +26,21 @@ Cases where agent work needed correction. "Caught by" is one of: hook, CI, test,
 | 2026-11-29 | T6 PR stacking (controller) | PR #2 was stacked on PR #1, whose branch predates CI, so the required `fast` check could never report on #1 | controller (while applying branch protection) | PR #2 retargeted to `main`; Lead merged #1 before protection was applied |
 | 2026-11-29 | T7 ADR-0002 draft (Sonnet) | Missing limitations (single-driver Delta on s3a, arm64-only verification); an unverified compatibility claim stated as fact; dbt pins unsourced | AI review (Opus ADR review) | Fixed a4597c5 |
 | 2026-11-29 | T5 time log (Sonnet) | Agent minutes for T1-T5 written as ~1.4 although the row's own note sums 652 s (~10.9 min); the promised final-review time was never appended | controller (M0 closeout reconciliation) | Corrected in the M0 closeout PR; Lead minutes untouched |
-| 2026-11-30 | M0 closeout reconciliation (Opus orchestrator) | Durations re-extracted from dispatch records were truncated, not rounded (final review 847 s vs the logged 848 s; three new rows each 1 s low; total 2,337 s vs 2,350 s) | Lead (PR #4 review) | All rows use the records' milliseconds rounded to the nearest second (847,890 ms = 848 s) |
+| 2026-11-30 | M0 closeout reconciliation (Opus orchestrator) | Durations re-extracted from dispatch records were truncated, not rounded, so each row could read up to 1 s low (final review 847 s vs the logged 848 s; three new rows each 1 s low). Truncating all 27 dispatches sums to 2,337 s instead of 2,350 s | Lead (PR #4 review) | All rows use the records' milliseconds rounded to the nearest second (847,890 ms = 848 s) |
 | 2026-11-30 | M0 closeout record (Opus orchestrator) | Called the SeaweedFS STS startup error "harmless", which was never investigated (ADR-0002 says "unreviewed") | Lead (PR #4 review) | Reworded: did not affect the tested operations; remains uninvestigated |
+
+## After M0 (review workflow effective 2026-12-02)
+
+One read-only `code-reviewer` per PR review round (see `CLAUDE.md`, "PR review"). The PR #4 row predates the
+policy: its reviewer was a general-purpose subagent.
+
+| Date | Agent action | Issue | Caught by | Resolution |
+|---|---|---|---|---|
+| 2026-12-01 | M0 closeout, PR #4 (Opus main agent) | Acceptance table labelled every row "spec section 9" although the spec lists three M0 criteria; CPython acknowledgement not cited; 6 minor labelling and wording issues | AI review (Sonnet, PR #4 round 1) | PR #4 merged at the reviewed SHA before fixes; all 8 fixed in the follow-up PR |
+| 2026-12-02 | Reviewer agent file, PR #5 (main agent) | Said the reviewer has "only Read, Grep and Glob" while the runtime also supplies a hand-back tool and the inherited `advisor` | controller (reviewer session record) | Fixed 8edb376 |
+| 2026-12-02 | Review package, PR #5 (main agent) | `gh` reported a stale PR head right after a push (fffa9c9 vs local 8edb376) | controller (SHA comparison) | Waited until the `gh` head equalled local `HEAD`, then rebuilt the package |
+| 2026-12-02 | Workflow draft, PR #5 (main agent) | Opus override wording ambiguous; SHA check consistency-only; unlabelled claim | AI review (Sonnet, PR #5 round 1) | Fixed 8edb376 |
+| 2026-12-02 | Model choice, PR #5 (main agent) | Rounds 1-2 ran on Sonnet although the PR changes an agent definition, which its own policy calls security-sensitive | AI review (round 1 flag) and Lead | Lead ordered a final round on Opus (round 3) |
+| 2026-12-02 | Reviewer report, PR #5 round 2 (Sonnet) | Claimed MCP tools were available | controller (session record: no `mcp__` tool in the schema) | Claim rejected with evidence |
+| 2026-12-02 | Reviewer report, PR #5 round 3 (Opus) | Claimed no `advisor` tool | controller (session record: `advisor` present, deferred-loading) | Recorded in the PR #5 body; `advisor` calls now logged per round |
+| 2026-12-02 | Workflow policy, PR #5 (main agent) | `model-routing.md` omitted agent definitions from the security-sensitive list; model wording contradicted "always pass `model`"; logging lag and `advisor` spend not stated | AI review (Opus, PR #5 round 3) | Fixed in the follow-up PR |

@@ -5,15 +5,22 @@ Closed 2026-11-30. State of `main` at closeout: `e1363d4` (PRs #1, #2 and #3 mer
 
 ## Acceptance criteria
 
+Spec section 9 lists three M0 criteria:
+
 | Criterion (spec section 9) | Result | Evidence |
 |---|---|---|
 | A trivial PR passes all required checks | Met, verified | PR #2 and PR #3: `fast` passed; push CI on `main` passed after both merges |
 | The hook demonstrably blocks a commit on main | Met, verified | Guard hook exits 2 for a commit command on `main` ("git commit is not allowed on main"); it also blocked real agent commands live during M0 |
-| The Lead merges it | Met | PRs #1, #2 and #3 merged by the Lead |
-| Branch protection on `main` | Met, verified | Required check `fast` (strict), enforce admins, 0 approvals, no force-push or deletion (read back via the GitHub API) |
-| Push drill | Met, Lead-reported | Direct push to `main` rejected with GH006 (PR and `fast` required) |
-| Gate on `main` | Met, verified | `uv sync --frozen`, `uv lock --check`, `make check`: 61 passed |
-| Spike proves the stack, recorded as an ADR | Met | ADR-0002 Accepted: Spark 3.5.3, Delta 3.3.2, hadoop-aws 3.3.4, dbt-core 1.12.7, dbt-spark 1.11.1, SeaweedFS 4.55 |
+| The Lead merges it | Met, verified | PRs #1, #2 and #3 merged by the Lead (GitHub merge records) |
+
+Additional M0 deliverables, from the M0 plan rather than spec section 9:
+
+| Deliverable (source) | Result | Evidence |
+|---|---|---|
+| Branch protection on `main` (plan Task 6) | Met, verified | Required check `fast` (strict), enforce admins, 0 approvals, no force-push or deletion (read back via the GitHub API) |
+| Push drill (plan Task 6, Lead checkpoint) | Met, Lead-reported | Direct push to `main` rejected with GH006 (PR and `fast` required) |
+| Gate on `main` (plan Task 6, Step 5) | Met, verified | `uv sync --frozen`, `uv lock --check`, `make check`: 61 passed |
+| Spike proves the stack, recorded as an ADR (plan Task 7) | Met, verified (agent-run spike) | ADR-0002 Accepted by the Lead: Spark 3.5.3, Delta 3.3.2, hadoop-aws 3.3.4, dbt-core 1.12.7, dbt-spark 1.11.1, SeaweedFS 4.55 |
 
 PR #1 (spec and plan) merged before branch protection was applied, so no required check ran on it.
 
@@ -40,7 +47,7 @@ the per-session split are in [time.md](time.md); per-dispatch detail is in [mode
 - The PostToolUse quality hook has run only through direct invocation, not yet in a live agent edit session.
 - ADR-0002: Delta 3.3.x is assumed to be built against an earlier Spark 3.5.x patch. Observed only that pyspark 3.5.6
   fails and 3.5.3 passes; 3.5.4 and 3.5.5 are untested.
-- The spike image downloaded a uv-managed CPython 3.12 (acknowledged by the Lead).
+- The spike image downloaded a uv-managed CPython 3.12 (acknowledged by the Lead on 2026-11-30, in the request for this closeout).
 
 ## Technical debt carried into M1
 
@@ -53,7 +60,8 @@ ADR or in the code):
 - Hard-code the jar SHA-1 checksums in the Dockerfile.
 - State that hadoop-aws 3.3.4 matches pyspark's bundled Hadoop.
 - Pin dbt and the other runtime packages exactly in `uv.lock`.
-- Wording-only items: impersonal voice, the pre-commit note, and which run produced the quoted error.
+- Wording-only items (impersonal voice, the pre-commit note, which run produced the quoted error) are dropped:
+  ADR-0001 does not allow wording changes to an accepted ADR. Any that still matter go in the next ADR on the stack.
 
 Deferred review minors (from the M0 ledger):
 - Guard hook: `git commit -n` (short form of `--no-verify`), `git push --all/--mirror`, wrappers such as

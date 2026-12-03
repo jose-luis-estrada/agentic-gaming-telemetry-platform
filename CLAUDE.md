@@ -54,8 +54,8 @@ exceptions); read it with `cat .env.example` via Bash instead (the guard allows 
   the `superpowers:requesting-code-review` template and a review package written outside the repo: PR number,
   PR head SHA from `gh pr view`, local `HEAD`, `git status --porcelain` (must be empty), commit list, full diff.
   The checkout must be at the PR head while the reviewer runs.
-- Model: Sonnet by default (the agent file's setting). For security-sensitive changes (hooks, permissions,
-  agent definitions, CI, credentials, IAM, Terraform) pass `model: opus` on the dispatch, per
+- Model: always pass it on the dispatch: `model: sonnet` by default, `model: opus` for security-sensitive
+  changes (hooks, permissions, agent definitions, CI, credentials, IAM, Terraform), per
   `docs/agentic-log/model-routing.md`.
 - Evaluate every finding with `superpowers:receiving-code-review`; record a reason for each one rejected.
   Fix blocking findings within the approved scope and rerun `make check`. Material fixes get a follow-up
@@ -63,8 +63,11 @@ exceptions); read it with `cat .env.example` via Bash instead (the guard allows 
 - Ready to merge only when the reviewed SHA equals the PR head and required CI is green on that SHA.
 - Keep PRs small and focused: review happens per PR, not per task.
 - Report every PR with the PR template's executive summary, in the PR body and in the session.
-- Log each review round in `model-routing.md` (model, tokens, duration, verdict, finding counts) and changes it
-  caused in `interventions.md`. Token or cost savings of this workflow are unverified until M1 data exists.
+- Log each review round in `model-routing.md` (model, tokens, duration, verdict, finding counts, `advisor` calls
+  from the reviewer's session record) and changes it caused in `interventions.md`. The rows land in the next PR,
+  because committing them in the reviewed PR would change its head SHA; until then the PR body is the record.
+  The reviewer inherits the `advisor` tool outside its allowlist; tokens spent through it may not appear in the
+  logged count. Token or cost savings of this workflow are unverified until M1 data exists.
 
 ## Model routing
 Always pass `model` explicitly on every subagent dispatch, because an omitted model inherits the orchestrator's.
