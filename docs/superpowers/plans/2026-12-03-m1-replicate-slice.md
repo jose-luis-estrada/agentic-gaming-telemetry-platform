@@ -81,7 +81,8 @@ Diagnosis (2026-12-03, **verified**): both M0 false positives (`interventions.md
 **Interfaces:**
 - Produces: `_reads_dotenv(token: str, as_text: bool) -> bool`. A token containing `$(` or a backtick is scanned
   word by word (command substitution). A multi-word token is prose only when it is an argument of `echo`/`printf`
-  whose output is not piped (`as_text`); every other token keeps the existing fail-closed path check, so
+  whose output is not piped, in a command with no unquoted parentheses (substitution, subshell, process
+  substitution) and no `printf -v` (`as_text`, tightened after PR #7 review round 1); every other token keeps the existing fail-closed path check, so
   `eval "cat infra/.env"` and `echo "cat .env" | sh` stay blocked. (Ruling 2026-12-03: the first draft exempted
   every multi-word token, which would have allowed `eval "cat infra/.env"`.)
   The `ENV_FILE` fallback (D1) is created in Task 2, where Compose first uses it.
