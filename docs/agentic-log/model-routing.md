@@ -4,8 +4,9 @@
 
 The main agent (Opus) plans, implements and fixes directly. The only routine subagent is the read-only
 `code-reviewer` (`.claude/agents/code-reviewer.md`): exactly one per review round, never in parallel, on
-Sonnet by default. Security-sensitive PRs (hooks, permissions, CI, credentials, IAM, Terraform) are reviewed on
-Opus. Any other subagent needs the Lead's explicit approval. The workflow rules are in `CLAUDE.md` ("PR review").
+Sonnet by default. Security-sensitive PRs (hooks, permissions, agent definitions, CI, credentials,
+IAM, Terraform) are reviewed on Opus. Any other subagent needs the Lead's explicit approval. The workflow
+rules are in `CLAUDE.md` ("PR review").
 
 Every review round is logged in the review table at the end of this file. Whether this workflow saves tokens or
 cost compared with M0 is unverified until there is enough M1 data to compare.
@@ -64,17 +65,26 @@ Every dispatch is logged here. Rows after the final review are appended by the c
 | 2026-11-29 | T7 | ADR fix round 1 (resumed) | sonnet | 74,117 | 2 | 18 s | DONE a4597c5 | no |
 | 2026-11-29 | T7 | ADR scoped re-review | sonnet | 39,368 | 4 | 10 s | 3/3 ADDRESSED | no |
 
-M0 totals: 27 dispatches, 1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time
-(2,350 s, including the 848 s final review that waited on a Lead permission prompt). Durations are the
-dispatch records' milliseconds rounded to the nearest second (final review: 847,890 ms). Orchestrator time is not captured.
+M0 totals: 27 dispatches (26 table rows: the T3 fix round 1 row covers two resumed dispatches),
+1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time (2,350 s, including the
+848 s final review that waited on a Lead permission prompt). Durations are the dispatch records'
+milliseconds rounded to the nearest second (final review: 847,890 ms). Orchestrator time is not captured.
 
 ## Review dispatches (after M0)
 
 One row per review round. The first row predates the current policy: it used a general-purpose subagent,
-and PR #4 merged at the reviewed SHA before its fixes (verified with `gh pr view 4`); those fixes go in a
-follow-up PR. Tokens and duration come from the subagent's completion record (duration rounded to the nearest
+and PR #4 merged at the reviewed SHA before its fixes (verified with `gh pr view 4`); those fixes are in
+PR #6. Tokens and duration come from the subagent's completion record (duration rounded to the nearest
 second). Findings are counted as Critical/Important/Minor.
 
-| Date | PR | Round | Model | Tokens | Tool uses | Duration | Verdict | Findings C/I/M | Reviewed SHA |
-|---|---|---|---|---|---|---|---|---|---|
-| 2026-12-01 | #4 | 1 | sonnet (general-purpose, pre-policy) | 54,104 | 6 | 46 s | With fixes; merged before fixes | 0/2/6 | 5708c18 |
+Advisor calls are counted from the reviewer's session record. The reviewer inherits the server-side `advisor`
+tool (it consults Opus) outside its tool allowlist; tokens spent through it may not appear in the Tokens column,
+so a non-zero count is an observability limitation of that row. Rows are added in the PR after the one reviewed,
+because committing them in the reviewed PR would change its head SHA.
+
+| Date | PR | Round | Model | Tokens | Tool uses | Duration | Verdict | Findings C/I/M | Advisor calls | Reviewed SHA |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-01 | #4 | 1 | sonnet (general-purpose, pre-policy) | 54,104 | 6 | 46 s | With fixes; merged before fixes | 0/2/6 | 0 | 5708c18 |
+| 2026-12-02 | #5 | 1 | sonnet | 19,352 | 3 | 27 s | With fixes | 0/0/7 | 0 | fffa9c9 |
+| 2026-12-02 | #5 | 2 (scoped to fixes) | sonnet | 13,107 | 4 | 14 s | Ready | 0/0/2 | 0 | 8edb376 |
+| 2026-12-02 | #5 | 3 (final, Lead-requested) | opus | 27,846 | 12 | 60 s | Ready to merge | 0/0/5 | 0 | 8edb376 |

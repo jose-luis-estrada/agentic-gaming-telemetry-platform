@@ -2,9 +2,12 @@
 
 Evidence of how agent-assisted development is going in this project.
 
-- [interventions.md](interventions.md): problems in agent work, who or what caught them, and the fix.
+- [interventions.md](interventions.md): problems in agent work, who or what caught them, and the fix (M0 and
+  after M0 in separate sections).
 - [time.md](time.md): Lead active minutes and agent execution time per session. The Lead fills in active minutes.
-- [model-routing.md](model-routing.md): model routing policy and a table of every subagent dispatch.
+- [model-routing.md](model-routing.md): the current review policy (effective 2026-12-02), the M0 policy and
+  dispatch table (historical), and one row per review round after M0.
+- [m0-closeout.md](m0-closeout.md): M0 acceptance, effort, limitations and debt carried into M1.
 
 Hook evidence (direct-invocation transcripts of the guard and post-edit hooks) is recorded below.
 

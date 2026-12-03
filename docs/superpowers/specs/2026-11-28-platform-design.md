@@ -142,7 +142,9 @@ rows: a new generator with the same seed will not reproduce the same rows.
 
 ## 7. Engineering workflow and guardrails
 - Superpowers flow per milestone: spec → writing-plans → subagent-driven-development with TDD →
-  requesting-code-review (agent reviewer) → PR → Lead review → Lead merges.
+  requesting-code-review (agent reviewer) → PR → Lead review → Lead merges. This was the M0 flow.
+  From 2026-12-02 the agent executes plans inline and one read-only reviewer reviews each PR round
+  (`CLAUDE.md`, "PR review").
 - Agent may without asking: create branches, commit, push feature branches, open PRs, run local
   Docker. Must ask: new dependencies, GitHub settings, destructive data/volume ops, anything
   external or paid. Never: merge, push/commit to main, `--no-verify`, read `.env*`.
@@ -161,7 +163,8 @@ rows: a new generator with the same seed will not reproduce the same rows.
   works under the Lead's gh credentials, and GitHub forbids self-approval. The human gate is the
   Lead's review and merge, and the agent is denied `gh pr merge` (decided by the Lead).
 - PR template: summary, linked issue, review depth (deep/skim) with reason, verification evidence,
-  new deps (should be none), agentic-log entry.
+  new deps (should be none), agentic-log entry. This was the M0 template; from 2026-12-02 it is the
+  Lead's nine-heading executive summary (`.github/PULL_REQUEST_TEMPLATE.md`).
 - Evidence: `docs/adr/`; `docs/agentic-log/interventions.md` (date, agent action, issue, caught by:
   hook/CI/test/AI review/Lead, fix); `docs/agentic-log/time.md` (Lead active minutes per session;
   agent execution time from sessions; elapsed from git/PR timestamps).
