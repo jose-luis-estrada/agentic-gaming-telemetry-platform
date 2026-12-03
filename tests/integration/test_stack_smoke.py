@@ -56,13 +56,14 @@ spark.stop()
 def test_hive_table_visible_from_a_second_process() -> None:
     table = f"default.smoke_{uuid.uuid4().hex[:12]}"
     for action in ("create", "read"):  # sequential: embedded Derby allows one process at a time
-        out = subprocess.run(
+        proc = subprocess.run(
             [sys.executable, "-c", HIVE_SCRIPT, action, table],
             capture_output=True,
             text=True,
-            check=True,
-        ).stdout
-    assert "COUNT 42" in out
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr[-2000:]
+    assert "COUNT 42" in proc.stdout
 
 
 def _s3() -> fs.S3FileSystem:
@@ -93,20 +94,26 @@ def test_spark_reads_pyarrow_parquet_with_row_index(spark: SparkSession, run_pre
     for name in ("a", "b"):  # two files: row_index restarts at 0 in each
         pq.write_table(table, f"{key}/{name}.parquet", filesystem=_s3(), row_group_size=3_000)
 
-    df = spark.read.parquet(run_prefix).select(
-        "*", F.col("_metadata.file_path").alias("file"), F.col("_metadata.row_index").alias("pos")
-    )
-    rows = df.collect()
-    assert len(rows) == 2 * n
-    assert all(r["pos"] == r["seq"] for r in rows)
-    assert {r["file"].rsplit("/", 1)[-1] for r in rows} == {"a.parquet", "b.parquet"}
+    # Small splits force several tasks per file: row_index must stay file-relative (D3).
+    spark.conf.set("spark.sql.files.maxPartitionBytes", "16k")
+    try:
+        df = spark.read.parquet(run_prefix).select(
+            "*",
+            F.col("_metadata.file_path").alias("file"),
+            F.col("_metadata.row_index").alias("pos"),
+        )
+        assert df.rdd.getNumPartitions() > 2
+        rows = df.collect()
+    finally:
+        spark.conf.unset("spark.sql.files.maxPartitionBytes")  # back to the default
 
-    first = {r["seq"]: r for r in rows if r["file"].endswith("/a.parquet")}
-    assert first[0]["price_usd"] is None
-    assert first[1]["price_usd"] == pytest.approx(0.01)
-    assert first[n - 1]["event_id"] == f"e{n - 1}"
-    spark_ts = first[3600]["event_timestamp"]  # session time zone may differ; compare instants
-    assert (
-        spark_ts.replace(tzinfo=spark_ts.tzinfo or UTC).timestamp()
-        == (base + timedelta(seconds=3600)).timestamp()
-    )
+    assert len(rows) == 2 * n
+    assert {r["file"].rsplit("/", 1)[-1] for r in rows} == {"a.parquet", "b.parquet"}
+    assert len({(r["file"], r["pos"]) for r in rows}) == 2 * n
+    for r in rows:  # every value, not a sample
+        i = r["seq"]
+        assert r["pos"] == i
+        assert r["event_id"] == f"e{i}"
+        assert r["price_usd"] == (None if i % 7 == 0 else pytest.approx(i / 100))
+        # Spark returns naive local-time datetimes; naive .timestamp() uses the same zone.
+        assert r["event_timestamp"].timestamp() == (base + timedelta(seconds=i)).timestamp()

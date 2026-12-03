@@ -11,14 +11,15 @@
 contract-driven quality gate; dbt owns Silver and Gold. Stages run strictly in sequence (single Delta writer, single
 Derby process), driven by `make`.
 
-**Tech Stack:** Python 3.12/uv, pyspark 3.5.3, delta-spark 3.3.2, hadoop-aws 3.3.4, dbt-core 1.12.7 +
+**Tech Stack:** Python 3.12/uv, pyspark 3.5.3, delta-spark 3.3.2, hadoop-aws 3.3.4, dbt-core 1.11.17 (ADR-0003) +
 dbt-spark[session] 1.11.1, SeaweedFS 4.55, pydantic, pyyaml, numpy, pyarrow, Docker Compose, GitHub Actions.
 
 **Spec:** `docs/superpowers/specs/2026-11-28-platform-design.md` (sections 5, 5a, 6, 9 M1).
 **Stack:** `docs/adr/0002-stack-versions.md`.
 
 ## Global Constraints
-- Versions exactly as ADR-0002: pyspark==3.5.3 (not newer), delta-spark==3.3.2, dbt-core==1.12.7, dbt-spark==1.11.1,
+- Versions exactly as ADR-0002, as amended by ADR-0003: pyspark==3.5.3 (not newer), delta-spark==3.3.2,
+  dbt-core==1.11.17, dbt-spark==1.11.1,
   dbt-adapters==1.24.6, dbt-common==1.39.0, base image and SeaweedFS by digest, jar SHA-1s hard-coded in the Dockerfile.
 - Dependencies: only the approved set. Adding them to `pyproject.toml` is a **[LEAD APPROVAL]** step (Task 2).
 - Nothing downloaded at runtime: no `spark.jars.packages`; jars baked into the image.
@@ -137,7 +138,8 @@ and CI `fast` need no Docker.
   `tests/integration/` runs `dbt build` twice with `incremental_strategy='merge'` (unique_key, updates + inserts) and
   once with `insert_overwrite` + `partition_by` on Delta, asserting row counts and Delta history operations.
 - [ ] **Step 3:** Dockerfile: digest-pinned base, uv binary copy, jar downloads verified against hard-coded SHA-1s
-  (ADR-0002), `uv sync --frozen --no-dev`. `spark-defaults.conf`: Delta extensions/catalog, s3a path-style with
+  (ADR-0002), `uv sync --frozen` (dev group included so pytest runs in the container; ADR-0003).
+  `spark-defaults.conf`: Delta extensions/catalog, s3a path-style with
   `EnvironmentVariableCredentialsProvider`, Derby at `/metastore`, `spark.driver.memory=4g`.
   Compose: SeaweedFS by digest, healthcheck `curl -s -o /dev/null http://127.0.0.1:8333/`, named volumes, memory
   limits (pipeline 6g, SeaweedFS 1g). `make bucket` creates `lake` idempotently.
@@ -303,7 +305,8 @@ the PR sequence and model routing above stay as agreed.
 - Scope/time: ten PRs in ~5 days elapsed; review latency per PR dominates. Mitigation: PRs 3 and 4 do not depend on
   Docker and can be reviewed while PR 2 waits.
 - amd64 CI build of a 5.3 GB image may exceed runner time or disk; fallback is a slimmer image, not a weaker check.
-- numpy 2 / pyarrow with pyspark 3.5.3 (we do not use the pandas API; verified in Task 2).
+- numpy 2 / pyarrow with pyspark 3.5.3: we do not use the pandas API (assumed safe; Task 2 verified pyarrow
+  parquet read by Spark, not numpy inside Spark).
 - mypy strict: pyspark and delta ship types; only `pyarrow.*` needed `ignore_missing_imports` (PR 2, ADR-0003).
 - dev scale (5M rows, ~8k small files) on a 4 GB driver is untested beyond the spike's 2 GB/1,500 rows.
 - SeaweedFS STS startup error remains uninvestigated (ADR-0002); revisit only if it affects a stage.

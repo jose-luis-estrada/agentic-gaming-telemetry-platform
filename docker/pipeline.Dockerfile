@@ -31,7 +31,9 @@ RUN set -eux; \
         e24b01486ee7a26df8a2735eb186f4ee1821fc9e
 
 COPY docker/spark-defaults.conf /opt/spark/conf/spark-defaults.conf
-ENV SPARK_CONF_DIR=/opt/spark/conf \
+# No dbt anonymous usage tracking: nothing is sent to outside services at runtime.
+ENV DBT_SEND_ANONYMOUS_USAGE_STATS=false \
+    SPARK_CONF_DIR=/opt/spark/conf \
     VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/work/src

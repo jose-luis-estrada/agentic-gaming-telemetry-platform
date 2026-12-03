@@ -1,8 +1,10 @@
 .PHONY: install format format-check lint typecheck test check up down shell bucket test-integration
 
 # Compose credentials: a real .env always wins; otherwise the dummy .env.example (decision D1).
-ENV_FILE ?= $(firstword $(wildcard .env) .env.example)
-COMPOSE = docker compose --env-file $(ENV_FILE)
+# Compose prefers shell variables over --env-file, so the credential variables are removed from
+# the environment first: only the env file can supply them. `make up ENV_FILE=...` still works.
+ENV_FILE := $(firstword $(wildcard .env) .env.example)
+COMPOSE = env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY docker compose --env-file $(ENV_FILE)
 BUCKET = lake
 
 install:
@@ -37,10 +39,13 @@ down:
 shell:
 	$(COMPOSE) exec pipeline bash
 
-# Idempotent: create the bucket only if SeaweedFS does not list it yet.
+# Idempotent: create the bucket only if SeaweedFS does not list it (exact name), then fail
+# loudly if it is still missing.
 bucket:
 	$(COMPOSE) exec -T seaweedfs sh -c \
-	  'echo s3.bucket.list | weed shell | grep -qw $(BUCKET) || echo "s3.bucket.create -name $(BUCKET)" | weed shell'
+	  'has() { echo s3.bucket.list | weed shell | grep -qE "^[[:space:]]*$(BUCKET)[[:space:]]"; }; \
+	   has || echo "s3.bucket.create -name $(BUCKET)" | weed shell; \
+	   has || { echo "bucket $(BUCKET) missing after create" >&2; exit 1; }'
 
 test-integration:
 	$(COMPOSE) exec -T pipeline pytest -m integration tests/integration
