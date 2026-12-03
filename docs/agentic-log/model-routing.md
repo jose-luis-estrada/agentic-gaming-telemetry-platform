@@ -1,5 +1,19 @@
 # Model routing
 
+## Current policy (effective 2026-12-02)
+
+The main agent (Opus) plans, implements and fixes directly. The only routine subagent is the read-only
+`code-reviewer` (`.claude/agents/code-reviewer.md`): exactly one per review round, never in parallel, on
+Sonnet by default. Security-sensitive PRs (hooks, permissions, CI, credentials, IAM, Terraform) are reviewed on
+Opus. Any other subagent needs the Lead's explicit approval. The workflow rules are in `CLAUDE.md` ("PR review").
+
+Every review round is logged in the review table at the end of this file. Whether this workflow saves tokens or
+cost compared with M0 is unverified until there is enough M1 data to compare.
+
+## M0 policy (2026-11-28 to 2026-11-29, historical)
+
+The policy and tables below describe how M0 was built and are kept unchanged as the baseline.
+
 The orchestrator stays on Opus. Every subagent dispatch names its `model` explicitly, because an omitted model inherits Opus. Fork-type subagents are not used for routine work, since they always run on Opus. Sonnet is the floor for implementers and reviewers: the plan's steps are prose plus signatures rather than complete code, and Superpowers 7.0.2 warns that the cheapest tier takes 2-3x the turns on multi-step work. Haiku is used only for read-only Explore lookups.
 
 | Task | Implementer | Task review | Why |
@@ -17,7 +31,7 @@ Escalation:
 - An implementer reports BLOCKED for lack of reasoning (not lack of context), or fix-loop round 4 is reached: re-dispatch one tier up (haiku, sonnet, opus).
 - Same failure twice on Opus: stop and bring it to the Lead.
 
-## Dispatch table
+## M0 dispatch table (historical)
 
 Every dispatch is logged here. Rows after the final review are appended by the controller.
 
@@ -53,3 +67,14 @@ Every dispatch is logged here. Rows after the final review are appended by the c
 M0 totals: 27 dispatches, 1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time
 (2,350 s, including the 848 s final review that waited on a Lead permission prompt). Durations are the
 dispatch records' milliseconds rounded to the nearest second (final review: 847,890 ms). Orchestrator time is not captured.
+
+## Review dispatches (after M0)
+
+One row per review round. The first row predates the current policy: it used a general-purpose subagent,
+and PR #4 merged at the reviewed SHA before its fixes (verified with `gh pr view 4`); those fixes go in a
+follow-up PR. Tokens and duration come from the subagent's completion record (duration rounded to the nearest
+second). Findings are counted as Critical/Important/Minor.
+
+| Date | PR | Round | Model | Tokens | Tool uses | Duration | Verdict | Findings C/I/M | Reviewed SHA |
+|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-01 | #4 | 1 | sonnet (general-purpose, pre-policy) | 54,104 | 6 | 46 s | With fixes; merged before fixes | 0/2/6 | 5708c18 |
