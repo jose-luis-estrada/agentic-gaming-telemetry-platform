@@ -1,0 +1,8 @@
+dbt_compat:
+  target: session
+  outputs:
+    session:
+      type: spark
+      method: session
+      host: NA
+      schema: "{{ env_var('DBT_COMPAT_SCHEMA') }}"

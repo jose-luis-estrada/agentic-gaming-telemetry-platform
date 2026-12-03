@@ -107,6 +107,7 @@ import pytest
         ("sh -c 'echo \"cat infra/.env\"' | sh", "feat/a", True),
         ("bash -c \"echo 'cat infra/.env'\" | bash", "feat/a", True),
         ("$(sh -c 'echo \"cat infra/.env\"')", "feat/a", True),
+        ("bash -lc 'echo \"cat infra/.env\"' | bash", "feat/a", True),  # combined flags (PR #7 r4)
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
