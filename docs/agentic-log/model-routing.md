@@ -88,3 +88,6 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-02 | #5 | 1 | sonnet | 19,352 | 3 | 27 s | With fixes | 0/0/7 | 0 | fffa9c9 |
 | 2026-12-02 | #5 | 2 (scoped to fixes) | sonnet | 13,107 | 4 | 14 s | Ready | 0/0/2 | 0 | 8edb376 |
 | 2026-12-02 | #5 | 3 (final, Lead-requested) | opus | 27,846 | 12 | 60 s | Ready to merge | 0/0/5 | 0 | 8edb376 |
+| 2026-12-02 | #6 | 1 | opus | 52,588 | 21 | 99 s | With fixes | 0/0/8 | 0 | f7420bd |
+| 2026-12-02 | #6 | 2 (scoped to fixes) | opus | 38,699 | 8 | 50 s | With fixes | 0/0/3 | 0 | 626cc92 |
+| 2026-12-02 | #6 | 3 (scoped to fixes, final) | opus | 24,956 | 6 | 25 s | Ready to merge | 0/0/0 | 0 | 4c6b016 |
