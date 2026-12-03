@@ -68,6 +68,23 @@ import pytest
         ("docker compose --env-file=.env up -d", "feat/a", False),
         ("echo $'a\\'b' ; cat .env", "feat/a", True),
         ("echo $'a\\'b' ; gh -R x/y pr merge 1", "feat/a", True),
+        # Quoted prose that mentions a dotenv path is text, not a file read (M0 false positive).
+        ('echo "path foo/.env.local is ignored"', "feat/a", False),
+        ("printf '%s\\n' \"see docs/.env.local for details\" >> notes.md", "feat/a", False),
+        ('echo "a" && printf "copy to infra/.env.prod later"', "feat/a", False),
+        # Dotenv protections that must survive the text exemption.
+        ('cat ".env"', "feat/a", True),
+        ("cat 'foo/.env.local'", "feat/a", True),
+        ('echo ".env"', "feat/a", True),
+        ('echo "$(cat .env)"', "feat/a", True),
+        ('echo "x `cat infra/.env.local` y"', "feat/a", True),
+        ('ls "$(cat .env)"', "feat/a", True),
+        ('bash -c "cat .env"', "feat/a", True),
+        ("bash -c \"echo 'x' ; cat infra/.env\"", "feat/a", True),
+        ('eval "cat infra/.env"', "feat/a", True),
+        ('echo "cat infra/.env" | sh', "feat/a", True),
+        ("cat .env.example .env", "feat/a", True),
+        ('echo "path foo/.env.local is ignored"; cat .env', "feat/a", True),
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:

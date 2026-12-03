@@ -25,6 +25,10 @@ R_PUSH_MAIN = "pushing to main is not allowed; branch protection requires a pull
 R_PR_MERGE = "gh pr merge is not allowed; merging is done by a human."
 R_DOTENV = "reading .env files is not allowed; secrets stay out of the agent context."
 GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
+PIPES = {"|", "|&"}
+TEXT_COMMANDS = {"echo", "printf"}  # print their arguments; never open them as files
+SUBSTITUTION = re.compile(r"\$\(|`")
+WORD_SPLIT = re.compile(r"[\s;&|()<>'\"`$]+")
 
 
 def _tokenize(command: str) -> list[str]:
@@ -37,8 +41,10 @@ def _is_redirect(token: str) -> bool:
     return set(token) <= set("<>&") and ("<" in token or ">" in token)
 
 
-def _segments(tokens: list[str]) -> list[list[str]]:
+def _segments(tokens: list[str]) -> list[tuple[list[str], bool]]:
+    """Split on shell operators; each segment is paired with whether it pipes its output."""
     segments: list[list[str]] = [[]]
+    piped: list[bool] = [False]
     skip_target = False
     read_redirect = False
     for token in tokens:
@@ -47,7 +53,9 @@ def _segments(tokens: list[str]) -> list[list[str]]:
             if read_redirect and _is_dotenv(token):
                 segments[-1].append(token)  # keep dotenv input redirects visible
         elif token in OPERATORS:
+            piped[-1] = token in PIPES
             segments.append([])
+            piped.append(False)
         elif _is_redirect(token):
             if segments[-1] and segments[-1][-1].isdigit():
                 segments[-1].pop()  # fd number, e.g. the 2 in 2>&1
@@ -55,7 +63,7 @@ def _segments(tokens: list[str]) -> list[list[str]]:
             read_redirect = "<" in token
         else:
             segments[-1].append(token)
-    return [s for s in segments if s]
+    return [(s, p) for s, p in zip(segments, piped, strict=True) if s]
 
 
 def _push_destination(refspec: str) -> str:
@@ -89,6 +97,20 @@ def _check_git(args: list[str], branch: str | None) -> str | None:
 def _is_dotenv(token: str) -> bool:
     base = token.rsplit("/", 1)[-1]
     return (base == ".env" or base.startswith(".env.")) and base != ".env.example"
+
+
+def _reads_dotenv(token: str, as_text: bool) -> bool:
+    """Whether a token may expose a dotenv file.
+
+    A quoted command substitution inside the token is scanned word by word. A multi-word token
+    given to a text-only command (as_text) is prose, not a path; any other token keeps the
+    fail-closed path check.
+    """
+    if SUBSTITUTION.search(token) and any(_is_dotenv(w) for w in WORD_SPLIT.split(token)):
+        return True
+    if as_text and any(c.isspace() for c in token):
+        return False
+    return _is_dotenv(token)
 
 
 def _non_envfile_values(seg: list[str]) -> list[str]:
@@ -126,14 +148,17 @@ def _check_gh(args: list[str]) -> str | None:
     return None
 
 
-def _check_segment(seg: list[str], branch: str | None) -> str | None:
+def _check_segment(seg: list[str], branch: str | None, piped: bool = False) -> str | None:
     i = 0
     while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
         i += 1  # leading VAR=value assignments
     seg = seg[i:]
     if not seg:
         return None
-    if any(_is_dotenv(t) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(seg):
+    as_text = seg[0] in TEXT_COMMANDS and not piped  # piped text may be executed downstream
+    if any(_reads_dotenv(t, as_text) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(
+        seg
+    ):
         return R_DOTENV
     if seg[0] in SHELLS:
         for j, arg in enumerate(seg[1:-1], start=1):
@@ -185,8 +210,8 @@ def evaluate(command: str, current_branch: str | None) -> str | None:
         tokens = _tokenize(command)
     except ValueError:
         return _check_raw(command, current_branch)
-    for seg in _segments(tokens):
-        reason = _check_segment(seg, current_branch)
+    for seg, piped in _segments(tokens):
+        reason = _check_segment(seg, current_branch, piped)
         if reason:
             return reason
     return None
