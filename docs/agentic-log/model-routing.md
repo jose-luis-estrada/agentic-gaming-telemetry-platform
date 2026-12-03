@@ -66,14 +66,15 @@ Every dispatch is logged here. Rows after the final review are appended by the c
 | 2026-11-29 | T7 | ADR scoped re-review | sonnet | 39,368 | 4 | 10 s | 3/3 ADDRESSED | no |
 
 M0 totals: 27 dispatches (26 table rows: the T3 fix round 1 row covers two resumed dispatches),
-1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time (2,350 s, including the 848 s final review that waited on a Lead permission prompt). Durations are the
-dispatch records' milliseconds rounded to the nearest second (final review: 847,890 ms). Orchestrator time is not captured.
+1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time (2,350 s, including the
+848 s final review that waited on a Lead permission prompt). Durations are the dispatch records'
+milliseconds rounded to the nearest second (final review: 847,890 ms). Orchestrator time is not captured.
 
 ## Review dispatches (after M0)
 
 One row per review round. The first row predates the current policy: it used a general-purpose subagent,
-and PR #4 merged at the reviewed SHA before its fixes (verified with `gh pr view 4`); those fixes go in a
-follow-up PR. Tokens and duration come from the subagent's completion record (duration rounded to the nearest
+and PR #4 merged at the reviewed SHA before its fixes (verified with `gh pr view 4`); those fixes are in
+PR #6. Tokens and duration come from the subagent's completion record (duration rounded to the nearest
 second). Findings are counted as Critical/Important/Minor.
 
 Advisor calls are counted from the reviewer's session record. The reviewer inherits the server-side `advisor`
