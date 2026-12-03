@@ -25,7 +25,6 @@ R_PUSH_MAIN = "pushing to main is not allowed; branch protection requires a pull
 R_PR_MERGE = "gh pr merge is not allowed; merging is done by a human."
 R_DOTENV = "reading .env files is not allowed; secrets stay out of the agent context."
 GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
-PIPES = {"|", "|&"}
 PUNCT = set("();<>|&")  # shlex punctuation_chars: tokens made only of these are operators
 TEXT_COMMANDS = {"echo", "printf"}  # print their arguments; never open them as files
 SUBSTITUTION = re.compile(r"\$\(|`")
@@ -42,10 +41,8 @@ def _is_redirect(token: str) -> bool:
     return set(token) <= set("<>&") and ("<" in token or ">" in token)
 
 
-def _segments(tokens: list[str]) -> list[tuple[list[str], bool]]:
-    """Split on shell operators; each segment is paired with whether it pipes its output."""
+def _segments(tokens: list[str]) -> list[list[str]]:
     segments: list[list[str]] = [[]]
-    piped: list[bool] = [False]
     skip_target = False
     read_redirect = False
     for token in tokens:
@@ -54,9 +51,7 @@ def _segments(tokens: list[str]) -> list[tuple[list[str], bool]]:
             if read_redirect and _is_dotenv(token):
                 segments[-1].append(token)  # keep dotenv input redirects visible
         elif token in OPERATORS:
-            piped[-1] = token in PIPES
             segments.append([])
-            piped.append(False)
         elif _is_redirect(token):
             if segments[-1] and segments[-1][-1].isdigit():
                 segments[-1].pop()  # fd number, e.g. the 2 in 2>&1
@@ -64,7 +59,7 @@ def _segments(tokens: list[str]) -> list[tuple[list[str], bool]]:
             read_redirect = "<" in token
         else:
             segments[-1].append(token)
-    return [(s, p) for s, p in zip(segments, piped, strict=True) if s]
+    return [s for s in segments if s]
 
 
 def _push_destination(refspec: str) -> str:
@@ -103,9 +98,9 @@ def _is_dotenv(token: str) -> bool:
 def _reads_dotenv(token: str, as_text: bool) -> bool:
     """Whether a token may expose a dotenv file.
 
-    A quoted command substitution inside the token is scanned word by word. A multi-word token
-    given to a text-only command (as_text) is prose, not a path; any other token keeps the
-    fail-closed path check.
+    A quoted command substitution inside the token is scanned word by word. A multi-word token in
+    a command that only prints text (as_text, see _prose_allowed) is prose, not a path; any
+    other token keeps the fail-closed path check.
     """
     if SUBSTITUTION.search(token) and any(_is_dotenv(w) for w in WORD_SPLIT.split(token)):
         return True
@@ -149,28 +144,39 @@ def _check_gh(args: list[str]) -> str | None:
     return None
 
 
-def _text_only(seg: list[str], piped: bool, text_safe: bool) -> bool:
-    """Whether the segment only prints its arguments, with no path back to execution.
+def _strip_assignments(seg: list[str]) -> list[str]:
+    i = 0
+    while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
+        i += 1  # leading VAR=value assignments
+    return seg[i:]
 
-    Piped output, a command with any substitution or subshell (text_safe is False), and
-    `printf -v` (stores the text in a variable) can all turn the text into a command.
-    """
-    if seg[0] not in TEXT_COMMANDS or piped or not text_safe:
+
+def _is_plain_text(seg: list[str]) -> bool:
+    seg = _strip_assignments(seg)
+    if not seg or seg[0] not in TEXT_COMMANDS:
         return False
     return not (seg[0] == "printf" and any(a.startswith("-v") for a in seg[1:]))
 
 
-def _check_segment(
-    seg: list[str], branch: str | None, piped: bool = False, text_safe: bool = False
-) -> str | None:
-    i = 0
-    while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
-        i += 1  # leading VAR=value assignments
-    seg = seg[i:]
+def _prose_allowed(tokens: list[str], segments: list[list[str]]) -> bool:
+    """Whether quoted prose can be exempt: the whole command only prints text.
+
+    Every segment must be echo/printf (printf -v stores text in a variable), and there must be
+    no substitution, subshell or process substitution. Any other segment (a shell, eval, $_, a
+    group or loop keyword) could turn the printed text back into a command.
+    """
+    if any(set(t) <= PUNCT and ("(" in t or ")" in t) for t in tokens):
+        return False
+    if any(SUBSTITUTION.search(t) for t in tokens):
+        return False
+    return all(_is_plain_text(seg) for seg in segments)
+
+
+def _check_segment(seg: list[str], branch: str | None, prose_ok: bool = False) -> str | None:
+    seg = _strip_assignments(seg)
     if not seg:
         return None
-    as_text = _text_only(seg, piped, text_safe)
-    if any(_reads_dotenv(t, as_text) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(
+    if any(_reads_dotenv(t, prose_ok) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(
         seg
     ):
         return R_DOTENV
@@ -224,10 +230,10 @@ def evaluate(command: str, current_branch: str | None) -> str | None:
         tokens = _tokenize(command)
     except ValueError:
         return _check_raw(command, current_branch)
-    # Unquoted parentheses mean a substitution, subshell or process substitution somewhere.
-    text_safe = not any(set(t) <= PUNCT and ("(" in t or ")" in t) for t in tokens)
-    for seg, piped in _segments(tokens):
-        reason = _check_segment(seg, current_branch, piped, text_safe)
+    segments = _segments(tokens)
+    prose_ok = _prose_allowed(tokens, segments)
+    for seg in segments:
+        reason = _check_segment(seg, current_branch, prose_ok)
         if reason:
             return reason
     return None

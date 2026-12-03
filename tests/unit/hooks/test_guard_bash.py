@@ -94,6 +94,15 @@ import pytest
         ('sh < <(echo "cat infra/.env")', "feat/a", True),
         ('printf -v c "cat infra/.env"; $c', "feat/a", True),
         ('printf -vc "cat infra/.env"; $c', "feat/a", True),
+        # Groups, loops, $_ and spaced backticks (PR #7 r2): any non-text segment disables prose.
+        ('{ :; echo "cat infra/.env"; } | sh', "feat/a", True),
+        ('{\necho "cat infra/.env"\n} | sh', "feat/a", True),
+        ('if :; then echo "cat infra/.env"; fi | sh', "feat/a", True),
+        ('for _ in 1; do echo "cat infra/.env"; done | sh', "feat/a", True),
+        ('echo "cat infra/.env"; $_', "feat/a", True),
+        ('echo "cat infra/.env"; eval "$_"', "feat/a", True),
+        ('x=` echo "cat infra/.env" `; $x', "feat/a", True),
+        ('mkfifo f; sh < f & echo "cat infra/.env" > f', "feat/a", True),
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
