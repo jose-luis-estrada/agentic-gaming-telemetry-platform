@@ -47,7 +47,7 @@ the per-session split are in [time.md](time.md); per-dispatch detail is in [mode
 - The PostToolUse quality hook has run only through direct invocation, not yet in a live agent edit session.
 - ADR-0002: Delta 3.3.x is assumed to be built against an earlier Spark 3.5.x patch. Observed only that pyspark 3.5.6
   fails and 3.5.3 passes; 3.5.4 and 3.5.5 are untested.
-- The spike image downloaded a uv-managed CPython 3.12 (acknowledged by the Lead on 2026-11-30, in the request for this closeout).
+- The spike image downloaded a uv-managed CPython 3.12 (acknowledged by the Lead on 2026-11-30 in the request for this closeout; Lead-reported).
 
 ## Technical debt carried into M1
 

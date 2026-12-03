@@ -5,7 +5,8 @@
 The main agent (Opus) plans, implements and fixes directly. The only routine subagent is the read-only
 `code-reviewer` (`.claude/agents/code-reviewer.md`): exactly one per review round, never in parallel, on
 Sonnet by default. Security-sensitive PRs (hooks, permissions, agent definitions, CI, credentials,
-IAM, Terraform) are reviewed on Opus. Any other subagent needs the Lead's explicit approval. The workflow rules are in `CLAUDE.md` ("PR review").
+IAM, Terraform) are reviewed on Opus. Any other subagent needs the Lead's explicit approval. The workflow
+rules are in `CLAUDE.md` ("PR review").
 
 Every review round is logged in the review table at the end of this file. Whether this workflow saves tokens or
 cost compared with M0 is unverified until there is enough M1 data to compare.
@@ -64,8 +65,8 @@ Every dispatch is logged here. Rows after the final review are appended by the c
 | 2026-11-29 | T7 | ADR fix round 1 (resumed) | sonnet | 74,117 | 2 | 18 s | DONE a4597c5 | no |
 | 2026-11-29 | T7 | ADR scoped re-review | sonnet | 39,368 | 4 | 10 s | 3/3 ADDRESSED | no |
 
-M0 totals: 27 dispatches (26 table rows: the T3 fix round 1 row covers two resumed dispatches), 1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time
-(2,350 s, including the 848 s final review that waited on a Lead permission prompt). Durations are the
+M0 totals: 27 dispatches (26 table rows: the T3 fix round 1 row covers two resumed dispatches),
+1,286,951 subagent tokens (Opus 387,858, 30.1%), about 39 min of subagent time (2,350 s, including the 848 s final review that waited on a Lead permission prompt). Durations are the
 dispatch records' milliseconds rounded to the nearest second (final review: 847,890 ms). Orchestrator time is not captured.
 
 ## Review dispatches (after M0)

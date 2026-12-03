@@ -1,7 +1,7 @@
 # Interventions
 
 Cases where agent work needed correction. "Caught by" is one of: hook, CI, test, AI review, Lead, builder check,
-controller (the orchestrating or main agent checking its own work).
+controller (the orchestrating or main agent checking its own or a subagent's work).
 
 ## M0 (2026-11-28 to 2026-11-30, historical)
 
@@ -36,11 +36,12 @@ policy: its reviewer was a general-purpose subagent.
 
 | Date | Agent action | Issue | Caught by | Resolution |
 |---|---|---|---|---|
-| 2026-12-01 | M0 closeout, PR #4 (Opus main agent) | Acceptance table labelled every row "spec section 9" although the spec lists three M0 criteria; CPython acknowledgement not cited; 6 minor labelling and wording issues | AI review (Sonnet, PR #4 round 1) | PR #4 merged at the reviewed SHA before fixes; all 8 fixed in the follow-up PR |
+| 2026-12-01 | M0 closeout, PR #4 (Opus main agent) | Acceptance table labelled every row "spec section 9" although the spec lists three M0 criteria; CPython acknowledgement not cited; 6 minor labelling and wording issues | AI review (Sonnet, PR #4 round 1) | PR #4 merged at the reviewed SHA before fixes; all 8 fixed in PR #6 |
 | 2026-12-02 | Reviewer agent file, PR #5 (main agent) | Said the reviewer has "only Read, Grep and Glob" while the runtime also supplies a hand-back tool and the inherited `advisor` | controller (reviewer session record) | Fixed 8edb376 |
 | 2026-12-02 | Review package, PR #5 (main agent) | `gh` reported a stale PR head right after a push (fffa9c9 vs local 8edb376) | controller (SHA comparison) | Waited until the `gh` head equalled local `HEAD`, then rebuilt the package |
-| 2026-12-02 | Workflow draft, PR #5 (main agent) | Opus override wording ambiguous; SHA check consistency-only; unlabelled claim | AI review (Sonnet, PR #5 round 1) | Fixed 8edb376 |
+| 2026-12-02 | Workflow draft, PR #5 (main agent) | Opus override wording ambiguous; SHA check consistency-only; unlabelled claim; spec and agentic-log README still described the M0 flow | AI review (Sonnet, PR #5 round 1) | First three fixed 8edb376; spec and README fixed in PR #6 |
+| 2026-12-02 | Reviewer SHA check, PR #5 (main agent) | `.git` cross-check did not cover a linked worktree or detached HEAD; one over-long line | AI review (Sonnet, PR #5 round 2) | Fixed in PR #6 |
 | 2026-12-02 | Model choice, PR #5 (main agent) | Rounds 1-2 ran on Sonnet although the PR changes an agent definition, which its own policy calls security-sensitive | AI review (round 1 flag) and Lead | Lead ordered a final round on Opus (round 3) |
 | 2026-12-02 | Reviewer report, PR #5 round 2 (Sonnet) | Claimed MCP tools were available | controller (session record: no `mcp__` tool in the schema) | Claim rejected with evidence |
 | 2026-12-02 | Reviewer report, PR #5 round 3 (Opus) | Claimed no `advisor` tool | controller (session record: `advisor` present, deferred-loading) | Recorded in the PR #5 body; `advisor` calls now logged per round |
-| 2026-12-02 | Workflow policy, PR #5 (main agent) | `model-routing.md` omitted agent definitions from the security-sensitive list; model wording contradicted "always pass `model`"; logging lag and `advisor` spend not stated | AI review (Opus, PR #5 round 3) | Fixed in the follow-up PR |
+| 2026-12-02 | Workflow policy, PR #5 (main agent) | `model-routing.md` omitted agent definitions from the security-sensitive list; model wording contradicted "always pass `model`"; logging lag and `advisor` spend not stated | AI review (Opus, PR #5 round 3) | Fixed in PR #6 |
