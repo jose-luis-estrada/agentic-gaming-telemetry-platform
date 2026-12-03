@@ -91,3 +91,7 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-02 | #6 | 1 | opus | 52,588 | 21 | 99 s | With fixes | 0/0/8 | 0 | f7420bd |
 | 2026-12-02 | #6 | 2 (scoped to fixes) | opus | 38,699 | 8 | 50 s | With fixes | 0/0/3 | 0 | 626cc92 |
 | 2026-12-02 | #6 | 3 (scoped to fixes, final) | opus | 24,956 | 6 | 25 s | Ready to merge | 0/0/0 | 0 | 4c6b016 |
+| 2026-12-03 | #7 | 1 | opus | 50,859 | 7 | 109 s | With fixes | 0/1/4 | 0 | 4a66a21 |
+| 2026-12-03 | #7 | 2 (scoped to fixes) | opus | 32,228 | 7 | 118 s | With fixes | 0/1/4 | 0 | 345ff01 |
+| 2026-12-03 | #7 | 3 (scoped to fixes) | opus | 37,938 | 7 | 101 s | With fixes | 0/1/3 | 0 | f8e53c7 |
+| 2026-12-03 | #7 | 4 (scoped to fixes; one-time Lead exception to the 3-round limit) | opus | 28,147 | 6 | 70 s | Ready to merge | 0/0/2 | 0 | 91635a9 |
