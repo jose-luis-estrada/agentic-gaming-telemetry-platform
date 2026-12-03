@@ -19,7 +19,9 @@ backstop for merges: the agent uses the Lead's gh credentials and protection req
 sessions: heredoc and quoted text are tolerated, but do not write forbidden commands literally in Bash calls.
 The guard reads the current branch before the command runs, so switch branch and commit in separate Bash calls.
 `.env.example` is denied to the Read tool by the `Read(./.env.*)` / `Read(**/.env.*)` rules (deny rules cannot carve
-exceptions); read it with `cat .env.example` via Bash instead (the guard allows it).
+exceptions); read it with `cat .env.example` via Bash instead (the guard allows it). The same rules also block
+copying it (`cp .env.example .env`), so the agent never creates `.env`: that copy is a human setup step, and agent
+and CI runs use `.env.example` as the dummy fallback (M1 plan, decision D1).
 
 ## Lead checkpoints the agent must never do
 1. Diagnose a deliberately broken s3a config.

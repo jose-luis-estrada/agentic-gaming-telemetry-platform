@@ -25,6 +25,10 @@ R_PUSH_MAIN = "pushing to main is not allowed; branch protection requires a pull
 R_PR_MERGE = "gh pr merge is not allowed; merging is done by a human."
 R_DOTENV = "reading .env files is not allowed; secrets stay out of the agent context."
 GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
+PUNCT = set("();<>|&")  # shlex punctuation_chars: tokens made only of these are operators
+TEXT_COMMANDS = {"echo", "printf"}  # print their arguments; never open them as files
+SUBSTITUTION = re.compile(r"\$\(|`")
+WORD_SPLIT = re.compile(r"[\s;&|()<>'\"`$]+")
 
 
 def _tokenize(command: str) -> list[str]:
@@ -91,6 +95,20 @@ def _is_dotenv(token: str) -> bool:
     return (base == ".env" or base.startswith(".env.")) and base != ".env.example"
 
 
+def _reads_dotenv(token: str, as_text: bool) -> bool:
+    """Whether a token may expose a dotenv file.
+
+    A quoted command substitution inside the token is scanned word by word. A multi-word token in
+    a command that only prints text (as_text, see _prose_allowed) is prose, not a path; any
+    other token keeps the fail-closed path check.
+    """
+    if SUBSTITUTION.search(token) and any(_is_dotenv(w) for w in WORD_SPLIT.split(token)):
+        return True
+    if as_text and any(c.isspace() for c in token):
+        return False
+    return _is_dotenv(token)
+
+
 def _non_envfile_values(seg: list[str]) -> list[str]:
     """Tokens minus values handed to a tool via --env-file (contents not exposed)."""
     out: list[str] = []
@@ -126,19 +144,46 @@ def _check_gh(args: list[str]) -> str | None:
     return None
 
 
-def _check_segment(seg: list[str], branch: str | None) -> str | None:
+def _strip_assignments(seg: list[str]) -> list[str]:
     i = 0
     while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
         i += 1  # leading VAR=value assignments
-    seg = seg[i:]
+    return seg[i:]
+
+
+def _is_plain_text(seg: list[str]) -> bool:
+    seg = _strip_assignments(seg)
+    if not seg or seg[0] not in TEXT_COMMANDS:
+        return False
+    return not (seg[0] == "printf" and any(a.startswith("-v") for a in seg[1:]))
+
+
+def _prose_allowed(tokens: list[str], segments: list[list[str]]) -> bool:
+    """Whether quoted prose can be exempt: the whole command only prints text.
+
+    Every segment must be echo/printf (printf -v stores text in a variable), and there must be
+    no substitution, subshell or process substitution. Any other segment (a shell, eval, $_, a
+    group or loop keyword) could turn the printed text back into a command.
+    """
+    if any(set(t) <= PUNCT and ("(" in t or ")" in t) for t in tokens):
+        return False
+    if any(SUBSTITUTION.search(t) for t in tokens):
+        return False
+    return all(_is_plain_text(seg) for seg in segments)
+
+
+def _check_segment(seg: list[str], branch: str | None, prose_ok: bool = False) -> str | None:
+    seg = _strip_assignments(seg)
     if not seg:
         return None
-    if any(_is_dotenv(t) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(seg):
+    if any(_reads_dotenv(t, prose_ok) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(
+        seg
+    ):
         return R_DOTENV
     if seg[0] in SHELLS:
         for j, arg in enumerate(seg[1:-1], start=1):
             if arg.startswith("-") and not arg.startswith("--") and "c" in arg:
-                return evaluate(seg[j + 1], branch)
+                return evaluate(seg[j + 1], branch, allow_prose=False)  # output may be run
         return None
     if seg[0] == "git":
         return _check_git(seg[1:], branch)
@@ -178,15 +223,17 @@ def _strip_heredoc_bodies(command: str) -> str:
     return "\n".join(kept)
 
 
-def evaluate(command: str, current_branch: str | None) -> str | None:
+def evaluate(command: str, current_branch: str | None, allow_prose: bool = True) -> str | None:
     """Return a block reason, or None to allow the command."""
     command = _strip_heredoc_bodies(command)
     try:
         tokens = _tokenize(command)
     except ValueError:
         return _check_raw(command, current_branch)
-    for seg in _segments(tokens):
-        reason = _check_segment(seg, current_branch)
+    segments = _segments(tokens)
+    prose_ok = allow_prose and _prose_allowed(tokens, segments)
+    for seg in segments:
+        reason = _check_segment(seg, current_branch, prose_ok)
         if reason:
             return reason
     return None
