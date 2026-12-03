@@ -1,0 +1,38 @@
+name: telemetry
+
+# Credentials come from `--env-file $(ENV_FILE)` (see Makefile): a real .env if present,
+# otherwise the dummy values in .env.example.
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set in .env or .env.example}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set in .env or .env.example}
+    volumes: [seaweed:/data]
+    mem_limit: 1g
+    healthcheck:
+      # 127.0.0.1, not localhost (S3 port is IPv4 only); any HTTP status means up (ADR-0002).
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:8333/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: docker/pipeline.Dockerfile
+    image: telemetry-pipeline:dev
+    depends_on:
+      seaweedfs: {condition: service_healthy}
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set in .env or .env.example}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set in .env or .env.example}
+    volumes:
+      - ./:/work
+      - metastore:/metastore
+    mem_limit: 6g
+
+volumes:
+  seaweed:
+  metastore:

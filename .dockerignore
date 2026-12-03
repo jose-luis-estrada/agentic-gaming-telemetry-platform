@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+.env.*
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache
+data
+metastore_db
+spark-warehouse
+dbt/target
+dbt/logs
