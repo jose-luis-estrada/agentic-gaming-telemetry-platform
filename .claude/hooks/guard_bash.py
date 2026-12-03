@@ -26,6 +26,7 @@ R_PR_MERGE = "gh pr merge is not allowed; merging is done by a human."
 R_DOTENV = "reading .env files is not allowed; secrets stay out of the agent context."
 GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
 PIPES = {"|", "|&"}
+PUNCT = set("();<>|&")  # shlex punctuation_chars: tokens made only of these are operators
 TEXT_COMMANDS = {"echo", "printf"}  # print their arguments; never open them as files
 SUBSTITUTION = re.compile(r"\$\(|`")
 WORD_SPLIT = re.compile(r"[\s;&|()<>'\"`$]+")
@@ -148,14 +149,27 @@ def _check_gh(args: list[str]) -> str | None:
     return None
 
 
-def _check_segment(seg: list[str], branch: str | None, piped: bool = False) -> str | None:
+def _text_only(seg: list[str], piped: bool, text_safe: bool) -> bool:
+    """Whether the segment only prints its arguments, with no path back to execution.
+
+    Piped output, a command with any substitution or subshell (text_safe is False), and
+    `printf -v` (stores the text in a variable) can all turn the text into a command.
+    """
+    if seg[0] not in TEXT_COMMANDS or piped or not text_safe:
+        return False
+    return not (seg[0] == "printf" and any(a.startswith("-v") for a in seg[1:]))
+
+
+def _check_segment(
+    seg: list[str], branch: str | None, piped: bool = False, text_safe: bool = False
+) -> str | None:
     i = 0
     while i < len(seg) and "=" in seg[i] and not seg[i].startswith("-"):
         i += 1  # leading VAR=value assignments
     seg = seg[i:]
     if not seg:
         return None
-    as_text = seg[0] in TEXT_COMMANDS and not piped  # piped text may be executed downstream
+    as_text = _text_only(seg, piped, text_safe)
     if any(_reads_dotenv(t, as_text) for t in _non_envfile_values(seg)) and not _is_env_setup_copy(
         seg
     ):
@@ -210,8 +224,10 @@ def evaluate(command: str, current_branch: str | None) -> str | None:
         tokens = _tokenize(command)
     except ValueError:
         return _check_raw(command, current_branch)
+    # Unquoted parentheses mean a substitution, subshell or process substitution somewhere.
+    text_safe = not any(set(t) <= PUNCT and ("(" in t or ")" in t) for t in tokens)
     for seg, piped in _segments(tokens):
-        reason = _check_segment(seg, current_branch, piped)
+        reason = _check_segment(seg, current_branch, piped, text_safe)
         if reason:
             return reason
     return None

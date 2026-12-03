@@ -85,6 +85,15 @@ import pytest
         ('echo "cat infra/.env" | sh', "feat/a", True),
         ("cat .env.example .env", "feat/a", True),
         ('echo "path foo/.env.local is ignored"; cat .env', "feat/a", True),
+        # Text that a substitution, subshell or variable can turn back into a command (PR #7 r1).
+        ('$(echo "cat infra/.env")', "feat/a", True),
+        ('x=$(printf "cat infra/.env"); $x', "feat/a", True),
+        ('eval $(echo "cat infra/.env.local")', "feat/a", True),
+        ('(echo "cat infra/.env") | sh', "feat/a", True),
+        ('echo "cat infra/.env" > >(sh)', "feat/a", True),
+        ('sh < <(echo "cat infra/.env")', "feat/a", True),
+        ('printf -v c "cat infra/.env"; $c', "feat/a", True),
+        ('printf -vc "cat infra/.env"; $c', "feat/a", True),
     ],
 )
 def test_evaluate(guard_bash: ModuleType, command: str, branch: str | None, blocked: bool) -> None:
