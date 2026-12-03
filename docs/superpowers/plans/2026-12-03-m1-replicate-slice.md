@@ -87,7 +87,11 @@ Diagnosis (2026-12-03, **verified**): both M0 false positives (`interventions.md
   (`_prose_allowed`). Every other token keeps the existing fail-closed path check, so `eval "cat infra/.env"` and
   `echo "cat infra/.env" | sh` stay blocked. Rulings 2026-12-03: the first draft exempted every multi-word token
   (would allow `eval`); PR #7 review rounds 1-2 showed that listing dangerous shapes leaks, hence the whole-command
-  rule.
+  rule. A nested shell (`sh -c`) never gets the exemption (round 3).
+  Deferred security limitations (Lead, 2026-12-03): the guard is defense in depth, not a shell security boundary.
+  Accepted residual: printed text written to a file and run later. Out of scope, also allowed on `main`: a
+  root-dir `.env` passed to `eval` or piped to `sh` (`eval "cat .env"`), and dotenv reads inside leading
+  assignments (`x="$(cat .env)"`).
   The `ENV_FILE` fallback (D1) is created in Task 2, where Compose first uses it.
 
 - [ ] **Step 1: Failing tests** in `test_evaluate` parametrization:
@@ -249,8 +253,7 @@ non-zero if any check fails and logs each check as JSON. Checks (spec section 9)
 (dev 5,050,000); Silver = distinct + out-of-window − quarantined (dev 5,000,005); zero old-schema events at or after
 the first drift event; late fraction 2.5% ± 0.5%; hot game share 0.37 ± 0.02; Gold within + late_after_close =
 Silver; quarantine = seeded invalid rows. `make pipeline PROFILE=…` runs generate → ingest → gate →
-`dbt build` →
-`dbt docs generate` → reconcile, in sequence; `make reconcile` runs only the last.
+`dbt build` → `dbt docs generate` → reconcile, in sequence; `make reconcile` runs only the last.
 
 - [ ] Tests first: unit checks with fabricated counts (pass, each failure, tolerance edges); e2e tiny pipeline green,
   then the whole pipeline rerun → reconcile still green and every layer count unchanged. Manual: dev profile run on
