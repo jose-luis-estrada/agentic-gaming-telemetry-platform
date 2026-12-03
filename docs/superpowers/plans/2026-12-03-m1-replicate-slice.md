@@ -304,7 +304,7 @@ the PR sequence and model routing above stay as agreed.
   Docker and can be reviewed while PR 2 waits.
 - amd64 CI build of a 5.3 GB image may exceed runner time or disk; fallback is a slimmer image, not a weaker check.
 - numpy 2 / pyarrow with pyspark 3.5.3 (we do not use the pandas API; verified in Task 2).
-- mypy strict with pyspark/delta stubs: module-level `ignore_missing_imports` for `delta.*` only, proposed in PR 2.
+- mypy strict: pyspark and delta ship types; only `pyarrow.*` needed `ignore_missing_imports` (PR 2, ADR-0003).
 - dev scale (5M rows, ~8k small files) on a 4 GB driver is untested beyond the spike's 2 GB/1,500 rows.
 - SeaweedFS STS startup error remains uninvestigated (ADR-0002); revisit only if it affects a stage.
 
