@@ -62,6 +62,7 @@ def test_merge_and_insert_overwrite_across_two_runs(
     spark.range(1, 4).crossJoin(spark.range(10).withColumnRenamed("id", "i")).select(
         (F.col("id") * 100 + F.col("i")).alias("id"), F.lit("a").alias("v"), F.col("id").alias("p")
     ).write.format("delta").partitionBy("p").save(parts)
+    (PROJECT / ".user.yml").unlink(missing_ok=True)  # a stale cookie must not fail the check below
     _dbt_build(tmp_path, schema, {**dbt_vars, "batch": 1})
 
     assert _rows(spark, f"{root}/inc_merge", "id", "v") == [(i, "a") for i in range(1, 101)]

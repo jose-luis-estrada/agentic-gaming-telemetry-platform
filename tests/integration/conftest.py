@@ -12,9 +12,9 @@ HERE = Path(__file__).parent
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Mark every test in this directory as integration, so `make test` never collects one."""
+    """Mark every test in this directory as integration, so `make test` deselects them all."""
     for item in items:
-        if Path(str(item.fspath)).is_relative_to(HERE):
+        if item.path.is_relative_to(HERE):
             item.add_marker(pytest.mark.integration)
 
 

@@ -1,0 +1,18 @@
+# Source contract (spec section 5a). Single producer, no seeded defects.
+name: purchases
+columns:
+  - {name: purchase_id, type: string, nullable: false}
+  - {name: player_id, type: string, nullable: true}  # joins to player_events.player_id
+  - {name: item_id, type: string, nullable: true}
+  - {name: item_category, type: string, nullable: true}
+  - {name: currency, type: string, nullable: true}
+  - {name: price_usd, type: double, nullable: false}
+  - {name: purchase_timestamp, type: timestamp, nullable: false}
+identity_key: [purchase_id]
+ordering: [purchase_timestamp]
+partition_column: event_date
+dedup_window_hours: null  # no bounded window
+row_rules:
+  - {type: not_null, column: purchase_id}
+  - {type: not_null, column: purchase_timestamp}
+  - {type: not_null, column: price_usd}

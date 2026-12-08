@@ -1,0 +1,9 @@
+# Local Compose environment. Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
+# (the .env / .env.example env file), never from this file. The image's
+# docker/spark-defaults.conf is the Spark base config shared with the dbt session; spark_conf
+# holds per-environment overrides only (none locally).
+lake_uri: s3a://lake
+s3_endpoint: http://seaweedfs:8333
+bucket: lake
+dbt_target: local
+spark_conf: {}

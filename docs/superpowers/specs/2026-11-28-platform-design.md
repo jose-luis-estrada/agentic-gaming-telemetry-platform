@@ -103,6 +103,9 @@ rows: a new generator with the same seed will not reproduce the same rows.
   `network_type` may have `event_timestamp ≥` the minimum event_timestamp of any drift-key event.
 - **Quality rules:** row rules are not_null on identity/timestamp/price, and failures go to
   quarantine with `_reject_rule`, `_rejected_at`, `_run_id` plus lineage (clean + rejects = total).
+  *Clarification (Lead, 2026-12-07):* for player_events, "timestamp" covers both `event_timestamp`
+  and `ingestion_timestamp`, because the ingestion time anchors the 72h dedup window and the 48h
+  late horizon. As for every rule, a failing row stays in Bronze and is quarantined (decision D3).
   Aggregate rules: hard ones fail the run, soft ones report within a tolerance (hot game share,
   late rate). *My call:* the `dev` benchmark profile seeds 0 invalid rows (parity with the old
   repo). The `tiny` profile seeds a small configured count of null-timestamp rows so quarantine is

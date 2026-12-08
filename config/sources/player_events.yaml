@@ -1,0 +1,22 @@
+# Source contract (spec section 5a). nullable: false means enforced by a not_null row rule;
+# rows failing a rule go to quarantine, never dropped.
+name: player_events
+columns:
+  - {name: event_id, type: string, nullable: false}
+  - {name: player_id, type: string, nullable: true}
+  - {name: game_id, type: int, nullable: true}
+  - {name: event_type, type: string, nullable: true}
+  - {name: event_timestamp, type: timestamp, nullable: false}
+  - {name: ingestion_timestamp, type: timestamp, nullable: false}  # drives window + horizon
+  - {name: producer_id, type: int, nullable: true}
+  - {name: source_sequence_number, type: long, nullable: true}
+  - {name: metadata, type: string, nullable: true}  # JSON string; network_type appears with drift
+  - {name: stack_trace, type: string, nullable: true}
+identity_key: [event_id]
+ordering: [producer_id, source_sequence_number]  # winner = max, row_number (not rank)
+partition_column: event_date
+dedup_window_hours: 72  # between copies of one identity, anchored on the earliest ingestion
+row_rules:
+  - {type: not_null, column: event_id}
+  - {type: not_null, column: event_timestamp}
+  - {type: not_null, column: ingestion_timestamp}
