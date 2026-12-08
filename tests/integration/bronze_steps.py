@@ -2,7 +2,9 @@
 
 Used by test_bronze.py as a subprocess (the embedded Derby metastore allows one process).
 Usage: python bronze_steps.py '{"lake_uri": ..., "bronze": db, "quarantine": db, "steps": [...]}'
-Steps: "ingest:<source>", "gate:<source>", "stats:<source>", "silver:<source>" (needs "silver").
+Steps: "ingest:<source>[@<iso time>]", "gate:<source>", "stats:<source>",
+"silver:<source>" (needs "silver"), "gold:<model>", "sum:<model>.<column>"
+(need "gold").
 """
 
 import json
@@ -11,6 +13,7 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +22,7 @@ from pyspark.sql import functions as F
 
 from telemetry.contracts import load_contract
 from telemetry.environment import build_spark, load_environment
-from telemetry.ingestion.bronze import ingest
+from telemetry.ingestion.bronze import ClockNotAdvanced, ingest
 from telemetry.quality.gate import apply_gate
 
 SOURCES = Path(__file__).resolve().parents[2] / "config" / "sources"
@@ -49,11 +52,46 @@ def main() -> None:
     spark.sparkContext.setLogLevel("ERROR")
     out = []
     for step in cfg["steps"]:
-        action, source = step.split(":")
+        action, _, rest = step.partition(":")
+        source, _, at = rest.partition("@")
+        if action == "sum":  # "sum:<gold model>.<column>"
+            model, _, column = source.partition(".")
+            value = spark.table(f"{cfg['gold']}.{model}").agg(F.sum(column)).collect()[0][0]
+            out.append({"step": step, "value": value})
+            continue
+        if action == "gold":
+            gold = spark.table(f"{cfg['gold']}.{source}")
+            cols = [c for c in gold.columns if not c.startswith("_dbt")]
+            files: dict[str, list[str]] = {}
+            for fr in gold.select("event_date", "_metadata.file_path").distinct().collect():
+                files.setdefault(str(fr[0]), []).append(fr[1].rsplit("/", 1)[1])
+            out.append(
+                {
+                    "step": step,
+                    "rows": gold.count(),
+                    "checksum": gold.agg(F.sum(F.xxhash64(*cols))).collect()[0][0],
+                    "files_by_date": {d: sorted(f) for d, f in sorted(files.items())},
+                    "sample": [
+                        [str(v) if not isinstance(v, int | float | str) else v for v in row]
+                        for row in gold.select(*cfg.get("gold_cols", {}).get(source, cols))
+                        .orderBy(*cfg.get("gold_cols", {}).get(source, cols))
+                        .limit(100)
+                        .collect()
+                    ],
+                }
+            )
+            continue
         contract = load_contract(SOURCES / f"{source}.yaml")
         bronze, quarantine = f"{cfg['bronze']}.{source}", f"{cfg['quarantine']}.{source}"
         if action == "ingest":
-            r = ingest(spark, contract, envt, cfg.get("run_id", "it"), database=cfg["bronze"])
+            now = datetime.fromisoformat(at) if at else None
+            try:
+                r = ingest(
+                    spark, contract, envt, cfg.get("run_id", "it"), database=cfg["bronze"], now=now
+                )
+            except ClockNotAdvanced as exc:
+                out.append({"step": step, "error": str(exc)})
+                continue
             out.append({"step": step, "files_new": r.files_new, "rows_appended": r.rows_appended})
         elif action == "gate":
             g = apply_gate(

@@ -238,3 +238,64 @@ def test_incremental_ingest_and_gate_add_only_the_new_file_and_its_rejects() -> 
         ["c.parquet", 0, "e1"],
         ["c.parquet", 1, "e5"],
     ]
+
+
+def test_ingest_refuses_an_equal_or_earlier_clock_before_writing() -> None:
+    """Bronze clock guard: _ingested_at must rise across runs (Silver watermark, ADR-0005)."""
+    lake = f"lake/_it/{uuid.uuid4().hex}"
+    s3 = s3_filesystem(load_environment("local", os.environ))
+    ts = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    row = {
+        "event_id": "e1",
+        "player_id": "pl1",
+        "game_id": 1,
+        "event_type": "x",
+        "event_timestamp": ts,
+        "ingestion_timestamp": ts,
+        "producer_id": 1,
+        "source_sequence_number": 1,
+        "metadata": "{}",
+        "stack_trace": None,
+    }
+    day = f"{lake}/landing/player_events/event_date=2026-01-01"
+    _write(s3, f"{day}/a.parquet", [row])
+    with s3.open_output_stream(f"{lake}/landing/_manifest.json") as f:
+        f.write(b"{}")
+    tag = uuid.uuid4().hex[:8]
+    cfg = {
+        "lake_uri": f"s3a://{lake}",
+        "bronze": f"it_bronze_{tag}",
+        "quarantine": f"it_quarantine_{tag}",
+    }
+    t1 = "2026-12-08T12:00:00+00:00"
+    first = run_steps({**cfg, "steps": [f"ingest:player_events@{t1}", "stats:player_events"]})
+    assert first[f"ingest:player_events@{t1}"]["rows_appended"] == 1
+
+    _write(s3, f"{day}/b.parquet", [{**row, "event_id": "e2"}])
+    earlier, later = "2026-12-08T11:59:59.999999+00:00", "2026-12-08T12:00:00.000001+00:00"
+    r = run_steps(
+        {
+            **cfg,
+            "steps": [
+                f"ingest:player_events@{t1}",
+                f"ingest:player_events@{earlier}",
+                "stats:player_events",
+                f"ingest:player_events@{later}",
+                "stats:player_events",
+            ],
+        }
+    )
+    for at in (t1, earlier):  # equal, earlier: explicit failure, nothing written
+        assert (
+            "not later than the latest Bronze _ingested_at"
+            in r[f"ingest:player_events@{at}"]["error"]
+        )
+    refused = r["stats:player_events"]
+    before = first["stats:player_events"]
+    assert (refused["bronze_rows"], refused["bronze_versions"]) == (1, before["bronze_versions"])
+    assert r[f"ingest:player_events@{later}"] == {
+        "step": f"ingest:player_events@{later}",
+        "files_new": 1,
+        "rows_appended": 1,
+    }
+    assert r["stats:player_events#2"]["bronze_rows"] == 2

@@ -104,3 +104,5 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-08 | #10 | 2 (scoped to the Lead-approved row-count correction) | sonnet | 27,549 | 10 | 39 s | Ready to merge | 0/0/2 | 0 | a84ea79 |
 | 2026-12-08 | #11 | 1 | sonnet | 41,453 | 7 | 59 s | With fixes | 0/2/7 | 0 | 36c4bf5 |
 | 2026-12-08 | #11 | 2 (scoped to fixes) | sonnet | 27,713 | 11 | 40 s | Ready to merge | 0/0/3 | 0 | 07c573f |
+| 2026-12-08 | #12 | 1 | sonnet | 44,771 | 10 | 79 s | Ready to merge | 0/0/6 | 0 | 373452a |
+| 2026-12-08 | #12 | 2 (scoped to fixes) | sonnet | 29,652 | 14 | 55 s | Ready to merge | 0/0/3 | 0 | 6544619 |

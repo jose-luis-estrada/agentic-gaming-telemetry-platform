@@ -1,5 +1,6 @@
 """Bronze ingest helpers that need no Spark session (plan Task 5)."""
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,10 @@ from pyspark.sql import types as T
 
 from telemetry.contracts import load_contract
 from telemetry.ingestion.bronze import (
+    ClockNotAdvanced,
     LandingIncomplete,
     landing_files,
+    require_later_clock,
     require_manifest,
     spark_schema,
 )
@@ -63,3 +66,23 @@ def test_spark_schema_follows_the_contract_and_keeps_nulls() -> None:
     assert schema["event_timestamp"].dataType == T.TimestampType()
     assert schema["event_date"].dataType == T.DateType()
     assert all(f.nullable for f in schema)  # Bronze keeps every landed row, nulls included
+
+
+T1 = datetime(2026, 12, 8, 12, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("now", "ok"),
+    [(T1 - timedelta(microseconds=1), False), (T1, False), (T1 + timedelta(microseconds=1), True)],
+    ids=["earlier", "equal", "later"],
+)
+def test_clock_guard_needs_a_time_later_than_every_bronze_row(now: datetime, ok: bool) -> None:
+    if ok:
+        require_later_clock(now, T1)
+    else:
+        with pytest.raises(ClockNotAdvanced, match=r"not later than .*_ingested_at"):
+            require_later_clock(now, T1)
+
+
+def test_clock_guard_passes_on_an_empty_bronze_table() -> None:
+    require_later_clock(T1, None)

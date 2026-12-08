@@ -37,7 +37,7 @@ and CI runs use `.env.example` as the dummy fallback (M1 plan, decision D1).
 - `make test-integration` - integration tests inside the pipeline container (needs `make up`)
 - `python -m telemetry.cli {generate --profile P | ingest --source S | gate --source S}` - pipeline
   stages, run inside the pipeline container (`make shell`)
-- `dbt build --project-dir dbt --profiles-dir dbt/profiles` - Silver models and tests, in the pipeline
+- `dbt build --project-dir dbt --profiles-dir dbt/profiles` - Silver and Gold models and tests, in the pipeline
   container after `ingest` and `gate`
 
 ## Working rules

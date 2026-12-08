@@ -4,6 +4,7 @@ import json
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -17,6 +18,7 @@ from telemetry.generator.writer import MemoryWriter
 SOURCES = Path(__file__).parents[3] / "config" / "sources"
 WINDOW = timedelta(hours=72)
 HOUR = timedelta(hours=1)
+HORIZON = timedelta(hours=48)  # late horizon (spec 5a)
 
 
 def _small() -> Profile:
@@ -228,3 +230,30 @@ def test_killed_run_leaves_no_manifest_and_rerun_is_identical(
     rerun.files = files
     generate(_small(), rerun)
     assert rerun.files == small[0].files
+
+
+@pytest.mark.parametrize("fixture", ["small", "tiny"])
+def test_late_after_close_counts_surviving_rows_past_the_horizon(
+    fixture: str, request: pytest.FixtureRequest
+) -> None:
+    """Gold ground truth (spec 5a, Review Focus 3), recomputed from the files: Silver survivors
+    are each identity's in-window winner plus every copy beyond the window; a survivor is late
+    after close when its OWN ingestion - event time exceeds 48h."""
+    out, t = request.getfixturevalue(fixture)
+    by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in _rows(out, "player_events"):
+        if r["event_timestamp"] is not None:  # invalid rows are quarantined, never copied
+            by_id[str(r["event_id"])].append(r)
+    silver = late_after_close = 0
+    for copies in by_id.values():
+        anchor = min(r["ingestion_timestamp"] for r in copies)
+        inside = [r for r in copies if r["ingestion_timestamp"] - anchor <= WINDOW]
+        winner = max(inside, key=lambda r: (r["producer_id"], r["source_sequence_number"]))
+        survivors = [winner, *(r for r in copies if r["ingestion_timestamp"] - anchor > WINDOW)]
+        silver += len(survivors)
+        late_after_close += sum(
+            r["ingestion_timestamp"] - r["event_timestamp"] > HORIZON for r in survivors
+        )
+    assert silver == t.distinct_events + t.out_of_window - t.invalid_rows
+    assert late_after_close == t.late_after_close
+    assert 0 < t.late_after_close < t.late_rows + t.duplicate_copies

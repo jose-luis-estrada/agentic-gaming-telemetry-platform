@@ -1,6 +1,6 @@
 # 0005. Silver deduplication and incremental merge
 
-- Status: Proposed
+- Status: Accepted (Lead, 2026-12-08; Delta-version watermark deferred until after M1)
 - Date: 2026-12-08
 
 ## Context
@@ -22,7 +22,7 @@ new Bronze rows. dbt owns Silver (spec section 5); Delta is single-writer (spec 
   are the deterministic tie-break for byte-identical copies (same producer and sequence): the
   lowest `_source_file`, then the lowest `_source_row`, wins (lexical path order, not landing
   time). A NULL `producer_id` or `source_sequence_number` ranks below any value (DESC sorts
-  NULLs last). Each copy beyond the window is its own group 1, 2, ... in order of
+  NULLs last); a NULL `producer_id` is tested, a NULL `source_sequence_number` is argued. Each copy beyond the window is its own group 1, 2, ... in order of
   (`ingestion_timestamp`, `_source_file`, `_source_row`).
 - **silver_purchases:** one row per `purchase_id`; if copies ever arrive, the latest
   `purchase_timestamp` wins, tie-broken by lineage (purchases seed no copies, spec 5a).
@@ -52,7 +52,13 @@ new Bronze rows. dbt owns Silver (spec section 5); Delta is single-writer (spec 
   evaluation alongside ADR-0004's full-scan gate.
 - **Ordering assumption (Task 8 orchestration):** dbt runs after the gate. If dbt ran between an
   ingest and its gate, an invalid row could reach Silver, and a later quarantine would not
-  remove it. Ingest `_ingested_at` values are assumed to increase across runs (one clock).
+  remove it. Stage ordering and single-writer enforcement belong to Task 8.
+- **Watermark clock:** Ingest `_ingested_at` values must increase across runs, or rows at or
+  below the Silver watermark would be skipped. Ingest enforces this before writing (Bronze clock
+  guard, Task 7 PR, [ADR-0007](0007-bronze-clock-guard.md)). A Delta-version watermark is the
+  deferred alternative (after M1).
+- Recovery from a `dbt build` interrupted mid-run is argued (one Delta commit per model) and is
+  checked in Lead checkpoint 3.
 - The Lead's Gold model (`game_health_daily`) and the late horizon belong to Task 7.
 
 ## Verification
