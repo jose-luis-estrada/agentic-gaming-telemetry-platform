@@ -6,6 +6,7 @@ from telemetry.environment.config import (
     StorageUnavailable,
     check_storage,
     load_environment,
+    s3_filesystem,
 )
 from telemetry.environment.spark import build_spark
 
@@ -16,4 +17,5 @@ __all__ = [
     "build_spark",
     "check_storage",
     "load_environment",
+    "s3_filesystem",
 ]
