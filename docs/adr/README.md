@@ -9,3 +9,4 @@ Format and rules: [0001](0001-record-architecture-decisions.md). Start new recor
 | [0003](0003-pipeline-image.md) | Pipeline image and locked dependencies | Accepted |
 | [0004](0004-bronze-idempotency.md) | Bronze ingest and quarantine idempotency | Accepted |
 | [0005](0005-silver-dedup.md) | Silver deduplication and incremental merge | Accepted |
+| [0006](0006-gold-incremental-partitions.md) | Gold horizon and incremental partitions | Proposed |

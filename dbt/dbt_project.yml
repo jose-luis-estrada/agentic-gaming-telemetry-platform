@@ -11,8 +11,12 @@ flags:
 vars:
   db_prefix: ""  # test isolation: "<prefix>bronze", "<prefix>silver", ...
   dedup_window_hours: 72  # = config/sources/player_events.yaml dedup_window_hours (unit-tested)
+  late_horizon_hours: 48  # Gold accepts ingestion - event <= 48h (spec 5a); = generator (unit-tested)
 models:
   telemetry:
     silver:
       +schema: silver
+      +file_format: delta
+    gold:
+      +schema: gold
       +file_format: delta
