@@ -101,7 +101,8 @@ def generate_events(
     src = np.concatenate([np.arange(n), copied])
     row_ingest = np.concatenate([ingest_us, ingest_us[copied] + copy_delay])
 
-    # Sequence numbers rise with ingestion per producer; identical copies reuse the original's.
+    # Sequence numbers are unique per producer and rise with ingestion within this (day, producer)
+    # chunk, which holds every copy of its events; identical copies reuse the original's.
     delivers = np.concatenate([np.ones(n, bool), copy_delay > 0])
     deliveries = np.flatnonzero(delivers)
     order = deliveries[np.lexsort((deliveries, row_ingest[deliveries]))]
