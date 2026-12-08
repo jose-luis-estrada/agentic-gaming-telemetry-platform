@@ -28,14 +28,22 @@ def test_tiny_profile_matches_decision_d4() -> None:
         assert getattr(p, field) == getattr(dev, field)  # same defect fractions
 
 
-@pytest.mark.parametrize(
-    ("name", "copies", "identical", "late"),
-    [("dev", 50_000, 35_000, 123_750), ("tiny", 500, 350, 1_238)],
-)
-def test_derived_counts_are_exact(name: str, copies: int, identical: int, late: int) -> None:
+# Spec section 9 / plan Task 8: rows are distinct events; 1% copies come on top.
+# dev: Bronze = rows x (1 + dup) = 5,050,000; Silver = distinct + out-of-window = 5,000,005.
+SPEC_COUNTS = {
+    # name: (landed, distinct, copies, identical, late, silver)
+    "dev": (5_050_000, 5_000_000, 50_000, 35_000, 125_000, 5_000_005),
+    "tiny": (50_500, 50_000, 500, 350, 1_250, 49_992),  # silver = 50,000 + 2 - 10
+}
+
+
+@pytest.mark.parametrize("name", ["dev", "tiny"])
+def test_derived_counts_match_the_spec(name: str) -> None:
     p = load_profile(name)  # type: ignore[arg-type]
-    assert (p.duplicate_copies, p.identical_copies, p.late_rows) == (copies, identical, late)
-    assert p.distinct_events == p.rows - copies
+    landed, distinct, copies, identical, late, silver = SPEC_COUNTS[name]
+    assert (p.landed_rows, p.distinct_events, p.duplicate_copies) == (landed, distinct, copies)
+    assert (p.identical_copies, p.late_rows) == (identical, late)
+    assert p.distinct_events + p.out_of_window_copies - p.null_timestamp_rows == silver
 
 
 @pytest.mark.parametrize("name", ["dev", "tiny"])
@@ -43,7 +51,8 @@ def test_chunks_split_every_total_exactly_and_respect_the_row_cap(name: str) -> 
     p = load_profile(name)  # type: ignore[arg-type]
     chunks = plan_chunks(p)
     assert len(chunks) == p.days * p.producers
-    assert sum(c.rows for c in chunks) == p.rows
+    assert sum(c.rows for c in chunks) == p.landed_rows == SPEC_COUNTS[name][0]
+    assert sum(c.originals for c in chunks) == p.distinct_events == SPEC_COUNTS[name][1]
     assert sum(c.copies for c in chunks) == p.duplicate_copies
     assert sum(c.identical for c in chunks) == p.identical_copies
     assert sum(c.out_of_window for c in chunks) == p.out_of_window_copies
@@ -54,7 +63,7 @@ def test_chunks_split_every_total_exactly_and_respect_the_row_cap(name: str) -> 
 
 def test_profile_rejects_a_chunk_cap_below_the_chunk_size() -> None:
     raw = load_profile("dev").model_dump()
-    with pytest.raises(ProfileError, match="max_chunk_rows 1000 < 178572 rows per chunk"):
+    with pytest.raises(ProfileError, match="max_chunk_rows 1000 < 180358 rows per chunk"):
         Profile.load_dict({**raw, "max_chunk_rows": 1000}, source="test")
 
 

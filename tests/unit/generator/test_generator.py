@@ -69,12 +69,30 @@ def test_manifest_is_the_ground_truth(small: tuple[MemoryWriter, GroundTruth]) -
 
 def test_tiny_ground_truth_counts(tiny: tuple[MemoryWriter, GroundTruth]) -> None:
     _, t = tiny
-    assert (t.landed_rows, t.distinct_events, t.duplicate_copies) == (50_000, 49_500, 500)
+    assert (t.landed_rows, t.distinct_events, t.duplicate_copies) == (50_500, 50_000, 500)
     assert (t.identical_copies, t.out_of_window, t.invalid_rows) == (350, 2, 10)
-    assert (t.late_rows, t.purchases_rows) == (1_238, 3_500)
-    assert sum(t.landed_rows_by_date.values()) == 50_000
+    assert (t.late_rows, t.purchases_rows) == (1_250, 3_500)
+    assert sum(t.landed_rows_by_date.values()) == 50_500
     assert sum(t.purchases_rows_by_date.values()) == 3_500
     assert abs(t.hot_game_share - 0.37) <= 0.02
+
+
+def test_tiny_files_hold_the_spec_counts(tiny: tuple[MemoryWriter, GroundTruth]) -> None:
+    """Regression for the spec section 9 definitions, read from the files, not the manifest."""
+    rows = _rows(tiny[0], "player_events")
+    by_id: dict[object, list[dict[str, object]]] = defaultdict(list)
+    for r in rows:
+        by_id[r["event_id"]].append(r)
+    invalid = sum(r["event_timestamp"] is None for r in rows)
+    out_of_window = 0
+    for copies in by_id.values():
+        first = min(r["ingestion_timestamp"] for r in copies)  # type: ignore[type-var]
+        out_of_window += sum(r["ingestion_timestamp"] - first > WINDOW for r in copies)  # type: ignore[operator]
+    assert len(rows) == 50_500  # Bronze: rows x (1 + 1%)
+    assert len(by_id) == 50_000  # profile rows = distinct events
+    assert (out_of_window, invalid) == (2, 10)
+    assert len(by_id) + out_of_window - invalid == 49_992  # Silver (spec 5a)
+    assert len(_rows(tiny[0], "purchases")) == 3_500
 
 
 @pytest.mark.parametrize("fixture", ["small", "tiny"])
@@ -86,10 +104,11 @@ def test_files_reproduce_the_ground_truth(fixture: str, request: pytest.FixtureR
     for r in rows:
         by_id[str(r["event_id"])].append(r)
     assert len(by_id) == t.distinct_events
-    assert len(rows) - len(by_id) == t.duplicate_copies == round(0.01 * t.landed_rows)
+    assert len(rows) - len(by_id) == t.duplicate_copies == round(0.01 * t.distinct_events)
     full = Counter(tuple((k, v) for k, v in r.items() if k != "_path") for r in rows)
     assert sum(n - 1 for n in full.values()) == t.identical_copies
     assert t.identical_copies == round(0.7 * t.duplicate_copies)
+    assert t.late_rows == round(0.025 * t.distinct_events)
     out_of_window = late = 0
     for copies in by_id.values():
         first = min(copies, key=lambda r: r["ingestion_timestamp"])  # type: ignore[arg-type, return-value]

@@ -25,7 +25,7 @@ class Profile(BaseModel):
 
     name: Literal["tiny", "dev"]
     seed: int
-    rows: int = Field(gt=0)  # landed player_events rows, duplicate copies included
+    rows: int = Field(gt=0)  # distinct player_events; copies come on top (spec section 9)
     start_date: date
     days: int = Field(gt=0)
     producers: int = Field(gt=0)
@@ -35,7 +35,7 @@ class Profile(BaseModel):
     players: int = Field(gt=0)
     late_fraction: float = Field(ge=0, lt=1)  # of distinct events, ingested 1h..late_max_hours late
     late_max_hours: int = Field(gt=1)
-    duplicate_fraction: float = Field(ge=0, lt=1)  # extra copies, as a fraction of landed rows
+    duplicate_fraction: float = Field(ge=0, lt=1)  # extra copies, as a fraction of rows
     identical_fraction: float = Field(ge=0, le=1)  # of the copies, byte-identical rows
     out_of_window_copies: int = Field(ge=0)  # non-identical copies beyond the dedup window
     drift_day: int = Field(gt=0)  # 1-based day whose midnight (UTC) starts the drift
@@ -51,12 +51,17 @@ class Profile(BaseModel):
         return half_up(self.rows * self.duplicate_fraction)
 
     @property
+    def landed_rows(self) -> int:
+        """Bronze = rows x (1 + dup) (spec section 9)."""
+        return self.rows + self.duplicate_copies
+
+    @property
     def identical_copies(self) -> int:
         return half_up(self.duplicate_copies * self.identical_fraction)
 
     @property
     def distinct_events(self) -> int:
-        return self.rows - self.duplicate_copies
+        return self.rows
 
     @property
     def late_rows(self) -> int:
@@ -64,7 +69,7 @@ class Profile(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self) -> "Profile":
-        chunk = math.ceil(self.rows / (self.days * self.producers))
+        chunk = math.ceil(self.landed_rows / (self.days * self.producers))
         if self.max_chunk_rows < chunk:
             raise ValueError(f"max_chunk_rows {self.max_chunk_rows} < {chunk} rows per chunk")
         non_identical = self.duplicate_copies - self.identical_copies

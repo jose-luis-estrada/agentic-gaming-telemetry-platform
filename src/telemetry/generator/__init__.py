@@ -65,7 +65,7 @@ def plan_chunks(profile: Profile) -> list[Chunk]:
     """Split every exact total over the (day, producer) chunks, in that order."""
     k = profile.days * profile.producers
     columns = zip(
-        _split(profile.rows, k),
+        _split(profile.landed_rows, k),
         _split(profile.duplicate_copies, k),
         _split(profile.identical_copies, k),
         _split(profile.out_of_window_copies, k),
@@ -155,7 +155,7 @@ def generate(profile: Profile, out: Writer, sources: Path = SOURCES) -> GroundTr
     truth = GroundTruth(
         profile=profile.name,
         seed=profile.seed,
-        landed_rows=profile.rows,
+        landed_rows=profile.landed_rows,
         distinct_events=profile.distinct_events,
         duplicate_copies=profile.duplicate_copies,
         identical_copies=profile.identical_copies,
