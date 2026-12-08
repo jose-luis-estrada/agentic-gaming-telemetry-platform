@@ -1,0 +1,6 @@
+# Throwaway project for the D5 compatibility check (dbt-spark session + Delta incrementals).
+name: dbt_compat
+version: "1.0"
+config-version: 2
+profile: dbt_compat
+model-paths: ["models"]

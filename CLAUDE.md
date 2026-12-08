@@ -33,6 +33,8 @@ and CI runs use `.env.example` as the dummy fallback (M1 plan, decision D1).
 - `make install` - `uv sync` and install the pre-commit hook
 - `make check` - lint, format-check, typecheck, test (run before every commit; CI job `fast` runs the same)
 - `make format`, `make lint`, `make typecheck`, `make test` - individual steps
+- `make up`, `make down`, `make shell`, `make bucket` - local Compose stack (SeaweedFS + pipeline)
+- `make test-integration` - integration tests inside the pipeline container (needs `make up`)
 
 ## Working rules
 - TDD: write a failing test first, watch it fail, then implement. Bug fixes start with a regression test.

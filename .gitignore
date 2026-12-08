@@ -12,3 +12,6 @@ dbt/logs/
 metastore_db/
 spark-warehouse/
 .claude/settings.local.json
+
+# dbt anonymous-usage cookie (tracking is disabled; never commit it)
+.user.yml
