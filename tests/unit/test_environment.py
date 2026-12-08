@@ -1,6 +1,7 @@
 """Environment seam: config/environments/*.yaml + env vars (spec section 5)."""
 
 import time
+import traceback
 from pathlib import Path
 
 import pytest
@@ -92,3 +93,45 @@ def test_check_storage_fails_fast_naming_endpoint_and_bucket() -> None:
         check_storage(envt)
     assert time.monotonic() - start < 15
     assert "http://127.0.0.1:9" in str(exc.value) and "'lake'" in str(exc.value)
+
+
+def test_secrets_never_leak_through_config_errors(tmp_path: Path) -> None:
+    (tmp_path / "x.yaml").write_text(
+        "lake_uri: s3a://other\ns3_endpoint: http://h:1\nbucket: lake\ndbt_target: local\n"
+    )
+    marker = "MARKER-SECRET-123"
+    with pytest.raises(ConfigError) as exc:
+        load_environment("x", {**CREDS, "AWS_SECRET_ACCESS_KEY": marker}, config_dir=tmp_path)
+    shown = "".join(traceback.format_exception(exc.value))  # includes any chained cause
+    assert marker not in shown and marker not in repr(exc.value)
+
+
+@pytest.mark.parametrize("endpoint", ["seaweedfs:8333", "ftp://h:1", "http://"])
+def test_endpoint_needs_http_scheme_and_host(tmp_path: Path, endpoint: str) -> None:
+    (tmp_path / "x.yaml").write_text(
+        f"lake_uri: s3a://lake\ns3_endpoint: '{endpoint}'\nbucket: lake\ndbt_target: local\n"
+    )
+    with pytest.raises(ConfigError, match=r"s3_endpoint .* must be http:// or https://host:port"):
+        load_environment("x", CREDS, config_dir=tmp_path)
+
+
+@pytest.mark.parametrize("key", ["access_key_id", "secret_access_key", "name"])
+def test_reserved_keys_in_environment_file_are_rejected(tmp_path: Path, key: str) -> None:
+    (tmp_path / "x.yaml").write_text(
+        "lake_uri: s3a://lake\ns3_endpoint: http://h:1\nbucket: lake\ndbt_target: local\n"
+        f"{key}: v\n"
+    )
+    with pytest.raises(ConfigError, match=f"{key} must not be set in the environment file"):
+        load_environment("x", CREDS, config_dir=tmp_path)
+
+
+def test_check_storage_wraps_arrow_argument_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pyarrow as pa
+    from pyarrow import fs
+
+    def bad(**_: object) -> None:
+        raise pa.ArrowInvalid("bad endpoint")
+
+    monkeypatch.setattr(fs, "S3FileSystem", bad)
+    with pytest.raises(StorageUnavailable, match=r"endpoint http://seaweedfs:8333, bucket 'lake'"):
+        check_storage(load_environment("local", CREDS))

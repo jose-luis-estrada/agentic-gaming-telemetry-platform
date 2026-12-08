@@ -150,3 +150,13 @@ def test_contract_is_immutable() -> None:
     assert isinstance(c, SourceContract)
     with pytest.raises(ValueError):
         c.name = "x"  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("hours", [0, -1])
+def test_dedup_window_must_be_positive(tmp_path: Path, hours: int) -> None:
+    assert "dedup_window_hours" in _error(_write(tmp_path, {"dedup_window_hours": hours}))
+
+
+def test_unreadable_contract_path_is_a_contract_error(tmp_path: Path) -> None:
+    (tmp_path / "dir.yaml").mkdir()
+    assert "cannot read contract" in _error(tmp_path / "dir.yaml")

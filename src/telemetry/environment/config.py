@@ -20,7 +20,8 @@ class StorageUnavailable(RuntimeError):
 
 
 class Environment(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # hide_input_in_errors: a ValidationError must never carry the credential values.
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     name: str
     lake_uri: str
@@ -32,7 +33,12 @@ class Environment(BaseModel):
     secret_access_key: SecretStr
 
     @model_validator(mode="after")
-    def _lake_in_bucket(self) -> "Environment":
+    def _consistent(self) -> "Environment":
+        url = urlsplit(self.s3_endpoint)
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise ValueError(
+                f"s3_endpoint {self.s3_endpoint!r} must be http:// or https://host:port"
+            )
         if urlsplit(self.lake_uri).netloc != self.bucket:
             raise ValueError(f"lake_uri {self.lake_uri!r} is not in bucket {self.bucket!r}")
         return self
@@ -41,7 +47,11 @@ class Environment(BaseModel):
 def load_environment(
     name: str, env: Mapping[str, str], config_dir: Path = CONFIG_DIR
 ) -> Environment:
-    """Build the Environment for `name`; credentials come only from `env`."""
+    """Build the Environment for `name`; credentials come only from `env`.
+
+    Pass `os.environ`: Spark's s3a provider reads the process environment, so another mapping
+    would make check_storage and Spark use different credentials.
+    """
     path = config_dir / f"{name}.yaml"
     try:
         raw = yaml.safe_load(path.read_text())
@@ -54,6 +64,9 @@ def load_environment(
             raise ConfigError(f"environment variable {var} is not set")
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: expected a mapping")
+    for key in ("name", "access_key_id", "secret_access_key"):
+        if key in raw:
+            raise ConfigError(f"{path}: {key} must not be set in the environment file")
     try:
         return Environment.model_validate(
             {
@@ -70,7 +83,7 @@ def load_environment(
             else e["msg"].removeprefix("Value error, ")
             for e in exc.errors()
         )
-        raise ConfigError(f"{path}: {details}") from exc
+        raise ConfigError(f"{path}: {details}") from None  # the cause would hold the secrets
 
 
 def check_storage(envt: Environment) -> None:
@@ -90,7 +103,7 @@ def check_storage(envt: Environment) -> None:
             retry_strategy=fs.AwsStandardS3RetryStrategy(max_attempts=1),
         )
         info = s3.get_file_info(envt.bucket)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:  # pyarrow raises ArrowInvalid (a ValueError) too
         raise StorageUnavailable(f"object store unusable ({where}): {exc}") from exc
     if info.type != fs.FileType.Directory:
         raise StorageUnavailable(f"bucket missing ({where})")

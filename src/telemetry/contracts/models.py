@@ -77,6 +77,8 @@ def load_contract(path: Path) -> SourceContract:
         raw = yaml.safe_load(path.read_text())
     except FileNotFoundError:
         raise ContractError(f"{path}: no such contract") from None
+    except OSError as exc:
+        raise ContractError(f"{path}: cannot read contract: {exc}") from exc
     except yaml.YAMLError as exc:
         raise ContractError(f"{path}: invalid YAML: {exc}") from exc
     try:
