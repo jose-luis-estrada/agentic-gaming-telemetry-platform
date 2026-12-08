@@ -1,6 +1,7 @@
 # 0004. Bronze ingest and quarantine idempotency
 
-- Status: Proposed
+- Status: Accepted (Lead, 2026-12-08: keep the full-scan gate for M1; incremental validation
+  deferred to the post-M1 scalability evaluation)
 - Date: 2026-12-08
 
 ## Context
@@ -40,17 +41,22 @@ rejects are matched to Bronze per row, never on business keys. Delta on s3a is s
 - Business-key matching for rejects: excluded by D3.
 
 ## Consequences
-- **Kill recovery:** a kill before the ingest commit leaves Bronze unchanged, and the rerun
-  reads the same files. A kill after the ingest commit and before (or during) the gate leaves
-  Bronze complete; the rerun ingests no file and the gate inserts the missing rejects. A MERGE is
-  one Delta commit, so quarantine is never half-written. The stage-boundary case is tested; the
-  mid-commit cases are argued from Delta's atomic commits, not drilled (the live drill is Lead
-  checkpoint 3).
-- **Known window:** the first ingest of a source creates the table (`saveAsTable`, a Delta commit
-  followed by metastore registration). A kill between the two leaves data at the table location
-  without a metastore entry; the rerun then fails loudly instead of re-ingesting, and needs a
-  manual fix. Later ingests append to a registered table and are not affected.
-- **What is ingested:** once the manifest exists, every `*.parquet` under
+- **Kill recovery, verified** (test, see Verification): a process that exits after the Bronze
+  commit and before the gate; the rerun ingests no file, the gate inserts the missing rejects,
+  and Bronze's rows and Delta version are unchanged.
+- **Kill recovery, argued (not run):** a kill before or during the ingest commit leaves Bronze
+  unchanged (a Delta commit is atomic) and the rerun reads the same files; a kill during the
+  gate's MERGE leaves quarantine at its previous version (one commit) and the rerun completes it.
+- **Known window, argued (not run):** the first ingest of a source creates the table
+  (`saveAsTable`, a Delta commit followed by metastore registration). A kill between the two
+  leaves data at the table location without a metastore entry; the rerun is expected to fail
+  rather than re-ingest, and would need a manual fix. Later ingests append to a registered table
+  and are not affected.
+- **Open acceptance criteria:** spec section 9 (M1) "a run killed mid-write recovers on rerun" is not
+  met by this ADR's evidence alone. It stays open until Lead checkpoint 3 (kill a run mid-write
+  and prove rerun safety) and the Task 8 end-to-end rerun checks.
+- **What is ingested** (argued from the Spark read API; only the manifest refusal is tested):
+  once the manifest exists, every `*.parquet` under
   `landing/<source>/` not yet in Bronze is ingested, including files landed later (they are new
   data, not duplicates). The read applies the contract schema: a contract column missing from a
   file reads as null (and fails a row rule if one applies); a column not in the contract is not

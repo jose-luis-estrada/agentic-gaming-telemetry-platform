@@ -102,3 +102,5 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-07 | #9 | 3 (scoped to Lead-decision changes, final) | sonnet | 19,922 | 6 | 24 s | Ready to merge | 0/0/2 | 0 | 35d8150 |
 | 2026-12-08 | #10 | 1 | sonnet | 51,498 | 9 | 90 s | Ready to merge | 0/0/9 | 0 | 009bb1d |
 | 2026-12-08 | #10 | 2 (scoped to the Lead-approved row-count correction) | sonnet | 27,549 | 10 | 39 s | Ready to merge | 0/0/2 | 0 | a84ea79 |
+| 2026-12-08 | #11 | 1 | sonnet | 41,453 | 7 | 59 s | With fixes | 0/2/7 | 0 | 36c4bf5 |
+| 2026-12-08 | #11 | 2 (scoped to fixes) | sonnet | 27,713 | 11 | 40 s | Ready to merge | 0/0/3 | 0 | 07c573f |
