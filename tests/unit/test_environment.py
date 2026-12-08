@@ -143,3 +143,20 @@ def test_check_storage_wraps_arrow_argument_errors(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(fs, "S3FileSystem", bad)
     with pytest.raises(StorageUnavailable, match=r"endpoint http://seaweedfs:8333, bucket 'lake'"):
         check_storage(load_environment("local", CREDS))
+
+
+def test_endpoint_with_userinfo_is_rejected_without_echoing_it(tmp_path: Path) -> None:
+    (tmp_path / "x.yaml").write_text(
+        "lake_uri: s3a://lake\ns3_endpoint: http://key:SECRET-IN-URL@h:1\nbucket: lake\n"
+        "dbt_target: local\n"
+    )
+    with pytest.raises(ConfigError, match="s3_endpoint must not contain user info") as exc:
+        load_environment("x", CREDS, config_dir=tmp_path)
+    assert "SECRET-IN-URL" not in "".join(traceback.format_exception(exc.value))
+
+
+def test_invalid_yaml_reports_position_not_content(tmp_path: Path) -> None:
+    (tmp_path / "x.yaml").write_text("lake_uri: s3a://lake\nsecret: [SECRET-IN-YAML\n")
+    with pytest.raises(ConfigError, match=r"invalid YAML at line \d+, column \d+") as exc:
+        load_environment("x", CREDS, config_dir=tmp_path)
+    assert "SECRET-IN-YAML" not in "".join(traceback.format_exception(exc.value))
