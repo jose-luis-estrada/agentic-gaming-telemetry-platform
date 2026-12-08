@@ -1,0 +1,96 @@
+"""Environment config: config/environments/<name>.yaml plus credential env vars (spec section 5)."""
+
+from collections.abc import Mapping
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import yaml
+from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, model_validator
+
+CONFIG_DIR = Path(__file__).resolve().parents[3] / "config" / "environments"
+CREDENTIAL_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+
+
+class ConfigError(ValueError):
+    """Environment config is missing or invalid, or a required env var is unset."""
+
+
+class StorageUnavailable(RuntimeError):
+    """The object store cannot be reached, rejects the credentials, or lacks the bucket."""
+
+
+class Environment(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    lake_uri: str
+    s3_endpoint: str
+    bucket: str
+    dbt_target: str
+    spark_conf: dict[str, str] = {}
+    access_key_id: SecretStr
+    secret_access_key: SecretStr
+
+    @model_validator(mode="after")
+    def _lake_in_bucket(self) -> "Environment":
+        if urlsplit(self.lake_uri).netloc != self.bucket:
+            raise ValueError(f"lake_uri {self.lake_uri!r} is not in bucket {self.bucket!r}")
+        return self
+
+
+def load_environment(
+    name: str, env: Mapping[str, str], config_dir: Path = CONFIG_DIR
+) -> Environment:
+    """Build the Environment for `name`; credentials come only from `env`."""
+    path = config_dir / f"{name}.yaml"
+    try:
+        raw = yaml.safe_load(path.read_text())
+    except FileNotFoundError:
+        raise ConfigError(f"no environment config {path}") from None
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
+    for var in CREDENTIAL_VARS:
+        if not env.get(var):
+            raise ConfigError(f"environment variable {var} is not set")
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path}: expected a mapping")
+    try:
+        return Environment.model_validate(
+            {
+                **raw,
+                "name": name,
+                "access_key_id": env["AWS_ACCESS_KEY_ID"],
+                "secret_access_key": env["AWS_SECRET_ACCESS_KEY"],
+            }
+        )
+    except ValidationError as exc:
+        details = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc'])}: {e['msg'].removeprefix('Value error, ')}"
+            if e["loc"]
+            else e["msg"].removeprefix("Value error, ")
+            for e in exc.errors()
+        )
+        raise ConfigError(f"{path}: {details}") from exc
+
+
+def check_storage(envt: Environment) -> None:
+    """Fail fast, naming endpoint and bucket, if the lake bucket is not usable."""
+    from pyarrow import fs
+
+    where = f"endpoint {envt.s3_endpoint}, bucket {envt.bucket!r}"
+    url = urlsplit(envt.s3_endpoint)
+    try:
+        s3 = fs.S3FileSystem(
+            endpoint_override=url.netloc,
+            scheme=url.scheme or "https",
+            access_key=envt.access_key_id.get_secret_value(),
+            secret_key=envt.secret_access_key.get_secret_value(),
+            connect_timeout=2,
+            request_timeout=5,
+            retry_strategy=fs.AwsStandardS3RetryStrategy(max_attempts=1),
+        )
+        info = s3.get_file_info(envt.bucket)
+    except OSError as exc:
+        raise StorageUnavailable(f"object store unusable ({where}): {exc}") from exc
+    if info.type != fs.FileType.Directory:
+        raise StorageUnavailable(f"bucket missing ({where})")
