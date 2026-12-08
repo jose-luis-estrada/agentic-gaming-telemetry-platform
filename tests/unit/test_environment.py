@@ -104,6 +104,14 @@ def test_secrets_never_leak_through_config_errors(tmp_path: Path) -> None:
         load_environment("x", {**CREDS, "AWS_SECRET_ACCESS_KEY": marker}, config_dir=tmp_path)
     shown = "".join(traceback.format_exception(exc.value))  # includes any chained cause
     assert marker not in shown and marker not in repr(exc.value)
+    # Not recoverable programmatically either: walk the whole chain, including suppressed
+    # context and pydantic's structured errors (which carry the input values).
+    seen: BaseException | None = exc.value
+    while seen is not None:
+        errors = getattr(seen, "errors", None)
+        assert marker not in repr(seen) and marker not in repr(errors() if errors else None)
+        seen = seen.__cause__ or seen.__context__
+    assert "lake_uri 's3a://other' is not in bucket 'lake'" in str(exc.value)  # still useful
 
 
 @pytest.mark.parametrize("endpoint", ["seaweedfs:8333", "ftp://h:1", "http://"])

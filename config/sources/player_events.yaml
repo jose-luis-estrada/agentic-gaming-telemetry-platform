@@ -7,7 +7,7 @@ columns:
   - {name: game_id, type: int, nullable: true}
   - {name: event_type, type: string, nullable: true}
   - {name: event_timestamp, type: timestamp, nullable: false}
-  - {name: ingestion_timestamp, type: timestamp, nullable: true}
+  - {name: ingestion_timestamp, type: timestamp, nullable: false}  # drives window + horizon
   - {name: producer_id, type: int, nullable: true}
   - {name: source_sequence_number, type: long, nullable: true}
   - {name: metadata, type: string, nullable: true}  # JSON string; network_type appears with drift
@@ -19,3 +19,4 @@ dedup_window_hours: 72  # between copies of one identity, anchored on the earlie
 row_rules:
   - {type: not_null, column: event_id}
   - {type: not_null, column: event_timestamp}
+  - {type: not_null, column: ingestion_timestamp}

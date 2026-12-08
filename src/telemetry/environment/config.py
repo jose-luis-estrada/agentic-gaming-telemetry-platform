@@ -77,13 +77,19 @@ def load_environment(
             }
         )
     except ValidationError as exc:
-        details = "; ".join(
-            f"{'.'.join(str(p) for p in e['loc'])}: {e['msg'].removeprefix('Value error, ')}"
-            if e["loc"]
-            else e["msg"].removeprefix("Value error, ")
-            for e in exc.errors()
-        )
-        raise ConfigError(f"{path}: {details}") from None  # the cause would hold the secrets
+        # Keep only field locations and messages: the error object itself holds the input
+        # (credentials), so it must not stay reachable as __cause__ or __context__.
+        details = _describe(exc)
+    raise ConfigError(f"{path}: {details}")
+
+
+def _describe(exc: ValidationError) -> str:
+    parts = []
+    for err in exc.errors(include_input=False):
+        loc = ".".join(str(p) for p in err["loc"])
+        msg = err["msg"].removeprefix("Value error, ")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    return "; ".join(parts)
 
 
 def check_storage(envt: Environment) -> None:

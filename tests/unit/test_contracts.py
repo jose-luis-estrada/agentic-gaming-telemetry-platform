@@ -43,6 +43,7 @@ def test_player_events_contract_matches_spec() -> None:
     assert [(r.type, r.column) for r in c.row_rules] == [
         ("not_null", "event_id"),
         ("not_null", "event_timestamp"),
+        ("not_null", "ingestion_timestamp"),  # Lead decision 2026-12-07: drives window and horizon
     ]
 
 
@@ -63,7 +64,11 @@ def test_purchases_contract_matches_spec() -> None:
 
 def test_rule_names_are_stable_for_quarantine() -> None:
     c = load_contract(SOURCES / "player_events.yaml")
-    assert [r.name for r in c.row_rules] == ["not_null_event_id", "not_null_event_timestamp"]
+    assert [r.name for r in c.row_rules] == [
+        "not_null_event_id",
+        "not_null_event_timestamp",
+        "not_null_ingestion_timestamp",
+    ]
 
 
 @pytest.mark.parametrize("source", ["player_events", "purchases"])
@@ -118,7 +123,8 @@ def test_rule_on_undeclared_column_is_rejected(tmp_path: Path) -> None:
 
 
 def test_nullable_must_agree_with_not_null_rules(tmp_path: Path) -> None:
-    msg = _error(_write(tmp_path, {"row_rules": [{"type": "not_null", "column": "event_id"}]}))
+    rules = [{"type": "not_null", "column": c} for c in ("event_id", "ingestion_timestamp")]
+    msg = _error(_write(tmp_path, {"row_rules": rules}))
     assert "event_timestamp is nullable: false but has no not_null rule" in msg
 
 
