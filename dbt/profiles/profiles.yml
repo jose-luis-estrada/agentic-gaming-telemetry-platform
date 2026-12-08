@@ -1,0 +1,11 @@
+# dbt-spark session method: dbt runs Spark in its own process with the image's
+# spark-defaults.conf (s3a, Delta, Hive metastore). The target follows the environment's
+# dbt_target (config/environments/<env>.yaml).
+telemetry:
+  target: "{{ env_var('DBT_TARGET', 'local') }}"
+  outputs:
+    local:
+      type: spark
+      method: session
+      host: NA
+      schema: default

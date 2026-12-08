@@ -2,14 +2,17 @@
 
 Used by test_bronze.py as a subprocess (the embedded Derby metastore allows one process).
 Usage: python bronze_steps.py '{"lake_uri": ..., "bronze": db, "quarantine": db, "steps": [...]}'
-Steps: "ingest:<source>", "gate:<source>", "stats:<source>".
+Steps: "ingest:<source>", "gate:<source>", "stats:<source>", "silver:<source>" (needs "silver").
 """
 
 import json
 import os
+import subprocess
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
@@ -21,6 +24,22 @@ from telemetry.quality.gate import apply_gate
 
 SOURCES = Path(__file__).resolve().parents[2] / "config" / "sources"
 ID = {"player_events": "event_id", "purchases": "purchase_id"}
+
+
+def run_steps(cfg: Mapping[str, object]) -> dict[str, dict[str, Any]]:
+    """Run this script in a subprocess; results keyed by step (repeats get #2, #3...)."""
+    proc = subprocess.run(
+        [sys.executable, __file__, json.dumps(cfg)], capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, proc.stderr[-3000:]
+    line = next(x for x in proc.stdout.splitlines() if x.startswith("RESULT "))
+    keyed: dict[str, dict[str, Any]] = {}
+    for r in json.loads(line.removeprefix("RESULT ")):
+        key, n = r["step"], 2
+        while key in keyed:
+            key, n = f"{r['step']}#{n}", n + 1
+        keyed[key] = r
+    return keyed
 
 
 def main() -> None:
@@ -45,6 +64,26 @@ def main() -> None:
                 quarantine_database=cfg["quarantine"],
             )
             out.append({"step": step, "checked": g.checked, "rejected": g.rejected})
+        elif action == "silver":
+            s = spark.table(f"{cfg['silver']}.silver_{source}")
+            grain = ["event_id", "dedup_group"] if source == "player_events" else ["purchase_id"]
+            cols = [c for c in s.columns if not c.startswith("_dbt")]
+            out.append(
+                {
+                    "step": step,
+                    "rows": s.count(),
+                    "grain_keys": s.select(*grain).distinct().count(),
+                    "checksum": s.agg(F.sum(F.xxhash64(*cols))).collect()[0][0],
+                    "sample": [
+                        [
+                            *(r[g] for g in grain),
+                            r["_source_file"].rsplit("/", 1)[1],
+                            r["_source_row"],
+                        ]
+                        for r in s.orderBy(*grain).limit(100).collect()
+                    ],
+                }
+            )
         else:
             b = spark.table(bronze)
             q = spark.table(quarantine) if spark.catalog.tableExists(quarantine) else None

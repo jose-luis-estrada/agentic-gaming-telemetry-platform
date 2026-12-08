@@ -1,0 +1,18 @@
+# Silver and Gold (spec section 5: dbt owns set-based SQL on top of Bronze and quarantine).
+name: telemetry
+version: "1.0"
+config-version: 2
+profile: telemetry
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+flags:
+  send_anonymous_usage_stats: false
+vars:
+  db_prefix: ""  # test isolation: "<prefix>bronze", "<prefix>silver", ...
+  dedup_window_hours: 72  # = config/sources/player_events.yaml dedup_window_hours (unit-tested)
+models:
+  telemetry:
+    silver:
+      +schema: silver
+      +file_format: delta

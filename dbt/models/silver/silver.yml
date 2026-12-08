@@ -1,0 +1,34 @@
+version: 2
+
+models:
+  - name: silver_player_events
+    description: Clean player events, one row per (event_id, dedup_group). Spec 5a, ADR-0005.
+    data_tests:
+      - unique:
+          column_name: "concat(event_id, '|', cast(dedup_group as string))"
+    columns:
+      - name: event_id
+        data_tests: [not_null]
+      - name: dedup_group
+        description: 0 for the in-window winner; 1, 2, ... for each copy beyond the window.
+        data_tests: [not_null]
+      - name: event_timestamp
+        data_tests: [not_null]
+      - name: ingestion_timestamp
+        data_tests: [not_null]
+      - name: _bronze_ingested_at
+        description: Latest Bronze _ingested_at of the identity; the incremental watermark.
+  - name: silver_purchases
+    description: Clean purchases, one row per purchase_id. Spec 5a.
+    columns:
+      - name: purchase_id
+        data_tests: [unique, not_null]
+      - name: purchase_timestamp
+        data_tests: [not_null]
+      - name: price_usd
+        data_tests: [not_null]
+      - name: player_id
+        data_tests:
+          - relationships:
+              to: ref('silver_player_events')
+              field: player_id

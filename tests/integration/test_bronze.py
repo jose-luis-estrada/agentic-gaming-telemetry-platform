@@ -1,11 +1,7 @@
 """Bronze ingest and quality gate on SeaweedFS (plan Task 5, Review Focus 2, decision D3)."""
 
-import json
 import os
-import subprocess
-import sys
 import uuid
-from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,6 +9,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from bronze_steps import run_steps
 from pyspark.sql import SparkSession
 
 from telemetry.contracts import load_contract
@@ -22,7 +19,6 @@ from telemetry.generator.profiles import load_profile
 from telemetry.generator.writer import FileSystemWriter
 from telemetry.ingestion.bronze import LandingIncomplete, ingest, landing_files, spark_schema
 
-STEPS = Path(__file__).with_name("bronze_steps.py")
 SOURCES = Path(__file__).parents[2] / "config" / "sources"
 
 
@@ -34,23 +30,7 @@ def _run(lake_uri: str, steps: list[str]) -> dict[str, dict[str, Any]]:
         "quarantine": f"it_quarantine_{tag}",
         "steps": steps,
     }
-    return _steps(cfg)
-
-
-def _steps(cfg: Mapping[str, object]) -> dict[str, dict[str, Any]]:
-    proc = subprocess.run(
-        [sys.executable, str(STEPS), json.dumps(cfg)], capture_output=True, text=True, check=False
-    )
-    assert proc.returncode == 0, proc.stderr[-3000:]
-    line = next(x for x in proc.stdout.splitlines() if x.startswith("RESULT "))
-    results = json.loads(line.removeprefix("RESULT "))
-    keyed: dict[str, dict[str, Any]] = {}
-    for r in results:  # repeated steps get a #2, #3 suffix
-        key, n = r["step"], 2
-        while key in keyed:
-            key, n = f"{r['step']}#{n}", n + 1
-        keyed[key] = r
-    return keyed
+    return run_steps(cfg)
 
 
 @pytest.fixture(scope="module")
@@ -116,8 +96,8 @@ def test_rerun_after_a_kill_between_bronze_and_gate_completes_quarantine(
         "quarantine": f"it_quarantine_{tag}",
     }
     # Run 1 ends right after the Bronze commit: its process exits before the gate.
-    first = _steps({**cfg, "steps": ["ingest:player_events", "stats:player_events"]})
-    rerun = _steps(
+    first = run_steps({**cfg, "steps": ["ingest:player_events", "stats:player_events"]})
+    rerun = run_steps(
         {**cfg, "steps": ["ingest:player_events", "gate:player_events", "stats:player_events"]}
     )
     before, after = first["stats:player_events"], rerun["stats:player_events"]
@@ -229,13 +209,13 @@ def test_incremental_ingest_and_gate_add_only_the_new_file_and_its_rejects() -> 
         "bronze": f"it_bronze_{tag}",
         "quarantine": f"it_quarantine_{tag}",
     }
-    first = _steps({**cfg, "steps": ["ingest:player_events", "gate:player_events"]})
+    first = run_steps({**cfg, "steps": ["ingest:player_events", "gate:player_events"]})
     assert first["gate:player_events"]["rejected"] == 2  # a:0 (e1), a:1 (e2)
 
     # c.parquet: row 0 is another invalid copy of e1 (same event_id as quarantined a:0),
     # row 1 is invalid e5 (same _source_row as quarantined a:1), row 2 is clean.
     _write(s3, f"{day}/c.parquet", [ev("e1", None), ev("e5", None), ev("e6", ts)])
-    second = _steps(
+    second = run_steps(
         {
             **cfg,
             "steps": [

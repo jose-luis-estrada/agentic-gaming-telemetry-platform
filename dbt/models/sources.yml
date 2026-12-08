@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: bronze
+    schema: "{{ var('db_prefix') }}bronze"
+    tables:
+      - name: player_events
+      - name: purchases
+  - name: quarantine
+    schema: "{{ var('db_prefix') }}quarantine"
+    tables:
+      - name: player_events
+      - name: purchases
