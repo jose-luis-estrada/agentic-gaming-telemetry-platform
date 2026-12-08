@@ -55,7 +55,8 @@ new Bronze rows. dbt owns Silver (spec section 5); Delta is single-writer (spec 
   remove it. Stage ordering and single-writer enforcement belong to Task 8.
 - **Watermark clock:** Ingest `_ingested_at` values must increase across runs, or rows at or
   below the Silver watermark would be skipped. Ingest enforces this before writing (Bronze clock
-  guard, Task 7 PR, ADR-0004). A Delta-version watermark is the deferred alternative (after M1).
+  guard, Task 7 PR, [ADR-0007](0007-bronze-clock-guard.md)). A Delta-version watermark is the
+  deferred alternative (after M1).
 - Recovery from a `dbt build` interrupted mid-run is argued (one Delta commit per model) and is
   checked in Lead checkpoint 3.
 - The Lead's Gold model (`game_health_daily`) and the late horizon belong to Task 7.

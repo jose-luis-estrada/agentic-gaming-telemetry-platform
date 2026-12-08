@@ -1,6 +1,6 @@
 # 0006. Gold horizon and incremental partitions
 
-- Status: Proposed
+- Status: Accepted (Lead, 2026-12-08, with the documented `insert_overwrite` limitations)
 - Date: 2026-12-08
 
 ## Context
@@ -44,13 +44,23 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   only replaces partitions it writes), so that model's old rows there would stay. This needs a
   Silver change that removes every row of a date from one model, e.g. every within-horizon row
   of a date becoming late after winner changes (a winning in-window copy is ingested later, so
-  a late row never becomes on time). It is detected, not prevented: `assert_horizon_split` runs
-  after the models are written and fails the build, so the stale rows are in the table until a
-  fix. Not seen on tiny or dev.
+  a late row never becomes on time). Not prevented. `assert_horizon_split` is expected to fail
+  the build, because that date's counts would no longer add up, but this is untested; it runs
+  after the models are written, so the stale rows would be in the table until a fix. Not seen
+  on tiny or dev.
 - A Silver merge that moves an identity to another `event_date` (a new winner with a different
   `event_timestamp`) refreshes only the new date's watermark; the old date is not rebuilt and
-  keeps a stale Gold row. `assert_horizon_split` detects it (that date's counts no longer add
-  up). The generator never produces it: copies keep their original's `event_timestamp`.
+  keeps a stale Gold row. `assert_horizon_split` is expected to fail on that date (untested).
+  The generator is not expected to produce it: copies keep their original's `event_timestamp`.
+- **Recovery (unverified):** after `assert_horizon_split` fails, rebuild the affected Gold
+  models whole, in the pipeline container:
+  `dbt build --project-dir dbt --profiles-dir dbt/profiles --full-refresh --select <model>`.
+  Expected to restore correctness because a full refresh does the same work as the first build,
+  which gave correct counts on tiny and dev. Not run.
+- **Open, Lead checkpoint 3:** reproduce both scenarios above (a date whose within-horizon rows
+  all become late, and an identity moving to another `event_date`), check whether
+  `assert_horizon_split` fails for each, and whether the full-refresh recovery restores
+  correctness. Until then, detection is not claimed as guaranteed.
 - If the newest Silver rows fall only in partitions where a model writes nothing, that model's
   watermark does not advance and it re-scans those partitions next run (no rows change).
 - Every incremental run scans Silver for the changed partitions (dev rerun of Silver + Gold with
