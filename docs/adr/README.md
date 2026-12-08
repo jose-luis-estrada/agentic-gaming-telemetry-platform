@@ -5,5 +5,5 @@ Format and rules: [0001](0001-record-architecture-decisions.md). Start new recor
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
-| [0002](0002-stack-versions.md) | Stack versions | Accepted |
-| [0003](0003-pipeline-image.md) | Pipeline image and locked dependencies | Proposed |
+| [0002](0002-stack-versions.md) | Stack versions | Accepted; dbt-core pin superseded by [0003](0003-pipeline-image.md) |
+| [0003](0003-pipeline-image.md) | Pipeline image and locked dependencies | Accepted |

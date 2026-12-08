@@ -95,3 +95,5 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-03 | #7 | 2 (scoped to fixes) | opus | 32,228 | 7 | 118 s | With fixes | 0/1/4 | 0 | 345ff01 |
 | 2026-12-03 | #7 | 3 (scoped to fixes) | opus | 37,938 | 7 | 101 s | With fixes | 0/1/3 | 0 | f8e53c7 |
 | 2026-12-03 | #7 | 4 (scoped to fixes; one-time Lead exception to the 3-round limit) | opus | 28,147 | 6 | 70 s | Ready to merge | 0/0/2 | 0 | 91635a9 |
+| 2026-12-03 | #8 | 1 | opus | 73,899 | 26 | 217 s | With fixes | 0/3/12 | 0 | b9a606c |
+| 2026-12-03 | #8 | 2 (scoped to fixes) | opus | 43,144 | 16 | 120 s | Ready to merge | 0/0/5 | 0 | b7e7a8f |

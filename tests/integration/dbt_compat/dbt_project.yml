@@ -4,3 +4,5 @@ version: "1.0"
 config-version: 2
 profile: dbt_compat
 model-paths: ["models"]
+flags:
+  send_anonymous_usage_stats: false  # also off for host-side runs, not only in the image

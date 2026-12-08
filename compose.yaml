@@ -1,7 +1,8 @@
 name: telemetry
 
 # Credentials come from `--env-file $(ENV_FILE)` (see Makefile): a real .env if present,
-# otherwise the dummy values in .env.example.
+# otherwise the dummy values in .env.example. Use the make targets: plain `docker compose` reads
+# the default .env only and lets shell AWS_* variables override it.
 services:
   seaweedfs:
     image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9

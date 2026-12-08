@@ -101,8 +101,8 @@ def test_spark_reads_pyarrow_parquet_with_row_index(spark: SparkSession, run_pre
             "*",
             F.col("_metadata.file_path").alias("file"),
             F.col("_metadata.row_index").alias("pos"),
+            F.spark_partition_id().alias("task"),
         )
-        assert df.rdd.getNumPartitions() > 2
         rows = df.collect()
     finally:
         spark.conf.unset("spark.sql.files.maxPartitionBytes")  # back to the default
@@ -110,6 +110,8 @@ def test_spark_reads_pyarrow_parquet_with_row_index(spark: SparkSession, run_pre
     assert len(rows) == 2 * n
     assert {r["file"].rsplit("/", 1)[-1] for r in rows} == {"a.parquet", "b.parquet"}
     assert len({(r["file"], r["pos"]) for r in rows}) == 2 * n
+    for name in ("a.parquet", "b.parquet"):  # each file really is read by several tasks
+        assert len({r["task"] for r in rows if r["file"].endswith("/" + name)}) >= 2
     for r in rows:  # every value, not a sample
         i = r["seq"]
         assert r["pos"] == i

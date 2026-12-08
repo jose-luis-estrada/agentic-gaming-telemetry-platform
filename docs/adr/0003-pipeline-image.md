@@ -1,6 +1,6 @@
 # 0003. Pipeline image and locked dependencies
 
-- Status: Proposed
+- Status: Accepted (Lead, 2026-12-07)
 - Date: 2026-12-03
 
 ## Context

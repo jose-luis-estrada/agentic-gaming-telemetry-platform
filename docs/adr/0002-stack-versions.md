@@ -1,6 +1,6 @@
 # 0002. Stack versions
 
-- Status: Accepted
+- Status: Accepted; the dbt-core pin is superseded by [0003](0003-pipeline-image.md)
 - Date: 2026-11-29
 
 ## Context
