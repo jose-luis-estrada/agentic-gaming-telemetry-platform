@@ -42,9 +42,15 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
 ## Consequences
 - A partition whose output for one model becomes empty is not overwritten (dynamic overwrite
   only replaces partitions it writes), so that model's old rows there would stay. This needs a
-  Silver change that removes every row of a partition from one model, e.g. the only late row of
-  a date becoming non-late after a winner change. It is not silent: `assert_horizon_split`
-  fails the build. Not seen on tiny or dev.
+  Silver change that removes every row of a date from one model, e.g. every within-horizon row
+  of a date becoming late after winner changes (a winning in-window copy is ingested later, so
+  a late row never becomes on time). It is detected, not prevented: `assert_horizon_split` runs
+  after the models are written and fails the build, so the stale rows are in the table until a
+  fix. Not seen on tiny or dev.
+- A Silver merge that moves an identity to another `event_date` (a new winner with a different
+  `event_timestamp`) refreshes only the new date's watermark; the old date is not rebuilt and
+  keeps a stale Gold row. `assert_horizon_split` detects it (that date's counts no longer add
+  up). The generator never produces it: copies keep their original's `event_timestamp`.
 - If the newest Silver rows fall only in partitions where a model writes nothing, that model's
   watermark does not advance and it re-scans those partitions next run (no rows change).
 - Every incremental run scans Silver for the changed partitions (dev rerun of Silver + Gold with
@@ -57,14 +63,16 @@ In the pipeline container, branch `feat/gold`.
 - `tests/integration/test_dbt_gold.py`:
   - handcrafted, three dates: rows at +1h and exactly +48h are within the horizon, +48h+1µs is
     late; a later file adds a 60h-late event and an on-time event of another player for
-    2026-01-02: that partition is rewritten in `player_daily` and `late_after_close`, the other
-    partitions keep their data files, and `revenue_daily` is unchanged;
+    2026-01-02: that partition is rewritten in `player_daily` and `late_after_close`, and a new
+    purchase for 2026-01-01 rewrites only that partition of `revenue_daily`; the other partitions
+    keep their data files;
   - tiny: `late_after_close` = ground truth 496; `sum(player_daily.events)` + 496 = Silver
     49,992; `revenue_daily` purchases = 3,500; a second build leaves every model's checksum and
     data files unchanged.
   - Mutation checks (each failed the test, then was reverted): strict `<` at the horizon
     (sample assertion), every partition rewritten each run (file assertion), no partition
-    rewritten (`assert_horizon_split`).
+    rewritten (`assert_horizon_split`), `revenue_daily` alone rewriting every partition (file
+    assertion on 2026-01-03).
 - Generator unit test (small and tiny) recomputes Silver survivors and their lateness from the
   files and matches `late_after_close`.
 - dev (canonical tables, `dbt build` twice, 30/30 PASS both): `late_after_close` 47,240 =

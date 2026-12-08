@@ -117,6 +117,18 @@ def _write(s3: Any, path: str, source: str, rows: list[dict[str, object]]) -> No
     pq.write_table(pa.Table.from_pylist(rows, schema=schema), path, filesystem=s3)
 
 
+def pu(purchase_id: str, day: int, price: float) -> dict[str, object]:
+    return {
+        "purchase_id": purchase_id,
+        "player_id": "pl1",
+        "item_id": "i1",
+        "item_category": "booster",
+        "currency": "EUR",
+        "price_usd": price,
+        "purchase_timestamp": T0 + timedelta(days=day),
+    }
+
+
 def ev(event_id: str, day: int, late: timedelta, player: str = "pl1") -> dict[str, object]:
     ts = T0 + timedelta(days=day)
     return {
@@ -148,22 +160,9 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
                 ev(f"e{day}c", day, 48 * H + timedelta(microseconds=1)),  # past it: late
             ],
         )
-    _write(
-        s3,
-        f"{lake}/landing/purchases/event_date=2026-01-01/p.parquet",
-        "purchases",
-        [
-            {
-                "purchase_id": "pu1",
-                "player_id": "pl1",
-                "item_id": "i1",
-                "item_category": "booster",
-                "currency": "EUR",
-                "price_usd": 2.5,
-                "purchase_timestamp": T0,
-            },
-        ],
-    )
+    purchases = f"{lake}/landing/purchases"
+    _write(s3, f"{purchases}/event_date=2026-01-01/p.parquet", "purchases", [pu("pu1", 0, 2.5)])
+    _write(s3, f"{purchases}/event_date=2026-01-03/p.parquet", "purchases", [pu("pu3", 2, 4.0)])
     with s3.open_output_stream(f"{lake}/landing/_manifest.json") as f:
         f.write(b"{}")
     cfg = _cfg(f"s3a://{lake}")
@@ -179,7 +178,14 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         ["2026-01-03", "e2c", 0],
     ]
 
-    # A late event for 2026-01-02 arrives (60h late) with an on-time event of another player.
+    assert first["gold:revenue_daily"]["sample"] == [
+        ["2026-01-01", "booster", 1, "2.50"],
+        ["2026-01-03", "booster", 1, "4.00"],
+    ]
+
+    # A late event for 2026-01-02 arrives (60h late) with an on-time event of another player,
+    # and a purchase for 2026-01-01.
+    _write(s3, f"{purchases}/event_date=2026-01-01/q.parquet", "purchases", [pu("pu2", 0, 1.25)])
     _write(
         s3,
         f"{landing}/event_date=2026-01-02/b.parquet",
@@ -197,14 +203,19 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         ["2026-01-03", "pl1", 2],
     ]
     assert ["2026-01-02", "e1d", 0] in second["gold:late_after_close"]["sample"]
-    for model in ("player_daily", "late_after_close"):
-        before, after = (
-            first[f"gold:{model}"]["files_by_date"],
-            second[f"gold:{model}"]["files_by_date"],
-        )
-        assert after["2026-01-02"] != before["2026-01-02"]  # rewritten
-        assert {d: f for d, f in after.items() if d != "2026-01-02"} == {
-            d: f for d, f in before.items() if d != "2026-01-02"
+    assert second["gold:revenue_daily"]["sample"] == [
+        ["2026-01-01", "booster", 2, "3.75"],
+        ["2026-01-03", "booster", 1, "4.00"],
+    ]
+    rewritten = {
+        "player_daily": "2026-01-02",
+        "late_after_close": "2026-01-02",
+        "revenue_daily": "2026-01-01",
+    }
+    for model, date in rewritten.items():
+        before = first[f"gold:{model}"]["files_by_date"]
+        after = second[f"gold:{model}"]["files_by_date"]
+        assert after[date] != before[date]  # rewritten
+        assert {d: f for d, f in after.items() if d != date} == {
+            d: f for d, f in before.items() if d != date
         }  # other partitions keep their files
-    assert second["gold:revenue_daily"] == first["gold:revenue_daily"]  # no new purchases
-    assert second["gold:revenue_daily"]["sample"] == [["2026-01-01", "booster", 1, "2.50"]]
