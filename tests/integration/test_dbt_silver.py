@@ -92,7 +92,7 @@ def _write(s3: Any, path: str, source: str, rows: list[dict[str, object]]) -> No
 def ev(
     event_id: str,
     ingested: timedelta,
-    producer: int = 1,
+    producer: int | None = 1,
     seq: int = 1,
     event_ts: datetime | None = T0,
 ) -> dict[str, object]:
@@ -157,6 +157,10 @@ def test_dedup_window_tie_break_and_quarantine(tmp_path: Path) -> None:
             ev("w2", 0 * H, seq=1),  # b:3  anchor of w2 (earliest ingestion)
             ev("w2", 100 * H, seq=2),  # b:4  100h after the anchor: group 1
             ev("q1", 1 * H, producer=1, seq=1),  # b:5  valid sibling reaches Silver (D3)
+            ev("r1", 10 * H, seq=1),  # b:6  anchor until c:2 arrives
+            ev("r1", 80 * H, seq=2),  # b:7  70h after b:6: in the window, wins
+            ev("np", 0 * H, producer=None, seq=9),  # b:8  null producer loses (nulls last)
+            ev("np", 1 * H, producer=1, seq=1),  # b:9  winner
         ],
     )
     _write(
@@ -182,7 +186,9 @@ def test_dedup_window_tie_break_and_quarantine(tmp_path: Path) -> None:
     assert first["silver:player_events"]["sample"] == [
         ["d1", 0, "a.parquet", 1],
         ["d2", 0, "a.parquet", 2],
+        ["np", 0, "b.parquet", 9],
         ["q1", 0, "b.parquet", 5],
+        ["r1", 0, "b.parquet", 7],
         ["w1", 0, "a.parquet", 4],
         ["w1", 1, "b.parquet", 1],
         ["w1", 2, "b.parquet", 2],
@@ -190,7 +196,9 @@ def test_dedup_window_tie_break_and_quarantine(tmp_path: Path) -> None:
         ["w2", 1, "b.parquet", 4],
     ]
 
-    # Incremental: a later file changes d1's winner and adds n1; other identities are untouched.
+    # Incremental: a later file changes d1's winner, adds n1, and gives r1 an earlier copy that
+    # lowers its anchor: b:7 (80h) falls out of the window into group 1 and the old group-0 row
+    # is updated, not left stale. Other identities are untouched.
     _write(
         s3,
         f"{day}/c.parquet",
@@ -198,14 +206,20 @@ def test_dedup_window_tie_break_and_quarantine(tmp_path: Path) -> None:
         [
             ev("d1", 2 * H, producer=3, seq=1),  # c:0  new winner of d1
             ev("n1", 0 * H),  # c:1  new identity
+            ev("r1", 0 * H, seq=0),  # c:2  new anchor of r1; loses to b:6
         ],
     )
     second = _load(cfg, tmp_path)
     sample = second["silver:player_events"]["sample"]
-    assert ["d1", 0, "c.parquet", 0] in sample and ["n1", 0, "c.parquet", 1] in sample
-    assert second["silver:player_events"]["rows"] == 9
-    assert [r for r in sample if r[0] not in ("d1", "n1")] == [
-        r for r in first["silver:player_events"]["sample"] if r[0] != "d1"
+    assert [r for r in sample if r[0] in ("d1", "n1", "r1")] == [
+        ["d1", 0, "c.parquet", 0],
+        ["n1", 0, "c.parquet", 1],
+        ["r1", 0, "b.parquet", 6],
+        ["r1", 1, "b.parquet", 7],
+    ]
+    assert second["silver:player_events"]["rows"] == 12
+    assert [r for r in sample if r[0] not in ("d1", "n1", "r1")] == [
+        r for r in first["silver:player_events"]["sample"] if r[0] not in ("d1", "r1")
     ]
     _dbt_build(cfg["prefix"], tmp_path)
     assert (

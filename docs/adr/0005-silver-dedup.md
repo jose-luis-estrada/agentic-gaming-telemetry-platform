@@ -20,7 +20,9 @@ new Bronze rows. dbt owns Silver (spec section 5); Delta is single-writer (spec 
 - **Groups:** in-window copies form group 0 and keep one winner: `row_number()` ordered by
   `producer_id desc, source_sequence_number desc, _source_file, _source_row`. The lineage columns
   are the deterministic tie-break for byte-identical copies (same producer and sequence): the
-  first landed row wins. Each copy beyond the window is its own group 1, 2, ... in order of
+  lowest `_source_file`, then the lowest `_source_row`, wins (lexical path order, not landing
+  time). A NULL `producer_id` or `source_sequence_number` ranks below any value (DESC sorts
+  NULLs last). Each copy beyond the window is its own group 1, 2, ... in order of
   (`ingestion_timestamp`, `_source_file`, `_source_row`).
 - **silver_purchases:** one row per `purchase_id`; if copies ever arrive, the latest
   `purchase_timestamp` wins, tie-broken by lineage (purchases seed no copies, spec 5a).
@@ -43,7 +45,8 @@ new Bronze rows. dbt owns Silver (spec section 5); Delta is single-writer (spec 
 ## Consequences
 - An identity's group count never shrinks: a new copy can only lower the anchor, which moves
   copies out of the window, never in. Groups are renumbered by ingestion order, and the merge
-  updates them in place, so no stale group row is left behind (argued, not tested).
+  updates them in place, so no stale group row is left behind. Tested for one case (an earlier
+  copy that moves the former winner out of the window); the general claim is argued.
 - Every run, incremental included, scans Bronze and quarantine for the anti-join and the
   watermark filter (dev rerun ~97 s). Accepted for M1; revisit in the post-M1 scalability
   evaluation alongside ADR-0004's full-scan gate.
@@ -56,17 +59,22 @@ new Bronze rows. dbt owns Silver (spec section 5); Delta is single-writer (spec 
 In the pipeline container, branch `feat/silver-dbt`.
 - `tests/integration/test_dbt_silver.py`, handcrafted landing:
   - two in-window copies: max (`producer_id`, `source_sequence_number`) wins;
-  - byte-identical copies: the first landed (`a.parquet` row 2) wins;
+  - byte-identical copies: the lowest lineage (`a.parquet` row 2) wins;
+  - a NULL `producer_id` copy loses to a non-NULL one;
   - window: a copy at exactly +72h is in group 0; +72h+1µs and +80h are groups 1 and 2;
   - Review Focus 3: the anchor is the earliest ingestion (landed second), not the first landed
     copy, so a copy 100h after it is group 1;
   - D3: a quarantined copy that would have won is excluded and its valid sibling wins;
     an identity whose only copy is quarantined is absent;
-  - incremental: a later file changes one identity's winner and adds one identity; all other
-    rows are unchanged; a further `dbt build` changes nothing.
+  - incremental: a later file changes one identity's winner, adds one identity, and gives a
+    third an earlier copy that lowers its anchor, so the former winner (70h after the old
+    anchor, 80h after the new) becomes group 1 and the group-0 row is updated, not duplicated;
+    all other rows are unchanged; a further `dbt build` changes nothing.
   - Mutation checks (each made the test fail, then was reverted): strict `<` at the boundary
     (`assert_dedup_winner`), reversed lineage tie-break (lineage assertion), anti-join removed
-    (`not_null` on `event_timestamp`), incremental scope emptied (`assert_dedup_winner`).
+    (`not_null` on `event_timestamp`), incremental scope emptied (`assert_dedup_winner`),
+    NULL producers sorted first (`assert_dedup_winner`, after making it NULL-aware: the
+    first version missed this case).
 - tiny: Silver player_events 49,992 = 50,000 distinct + 2 out-of-window − 10 quarantined;
   purchases 3,500; a second `dbt build` leaves every row (checksum) unchanged.
 - dev (canonical tables, `dbt build` twice): 13/13 dbt tests pass both times;
