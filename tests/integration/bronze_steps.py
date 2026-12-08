@@ -2,7 +2,8 @@
 
 Used by test_bronze.py as a subprocess (the embedded Derby metastore allows one process).
 Usage: python bronze_steps.py '{"lake_uri": ..., "bronze": db, "quarantine": db, "steps": [...]}'
-Steps: "ingest:<source>", "gate:<source>", "stats:<source>", "silver:<source>" (needs "silver").
+Steps: "ingest:<source>[@<iso time>]", "gate:<source>", "stats:<source>",
+"silver:<source>" (needs "silver").
 """
 
 import json
@@ -11,6 +12,7 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,7 @@ from pyspark.sql import functions as F
 
 from telemetry.contracts import load_contract
 from telemetry.environment import build_spark, load_environment
-from telemetry.ingestion.bronze import ingest
+from telemetry.ingestion.bronze import ClockNotAdvanced, ingest
 from telemetry.quality.gate import apply_gate
 
 SOURCES = Path(__file__).resolve().parents[2] / "config" / "sources"
@@ -49,11 +51,19 @@ def main() -> None:
     spark.sparkContext.setLogLevel("ERROR")
     out = []
     for step in cfg["steps"]:
-        action, source = step.split(":")
+        action, _, rest = step.partition(":")
+        source, _, at = rest.partition("@")
         contract = load_contract(SOURCES / f"{source}.yaml")
         bronze, quarantine = f"{cfg['bronze']}.{source}", f"{cfg['quarantine']}.{source}"
         if action == "ingest":
-            r = ingest(spark, contract, envt, cfg.get("run_id", "it"), database=cfg["bronze"])
+            now = datetime.fromisoformat(at) if at else None
+            try:
+                r = ingest(
+                    spark, contract, envt, cfg.get("run_id", "it"), database=cfg["bronze"], now=now
+                )
+            except ClockNotAdvanced as exc:
+                out.append({"step": step, "error": str(exc)})
+                continue
             out.append({"step": step, "files_new": r.files_new, "rows_appended": r.rows_appended})
         elif action == "gate":
             g = apply_gate(

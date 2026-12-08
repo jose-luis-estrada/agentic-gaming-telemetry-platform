@@ -7,7 +7,7 @@ at all. Rows are identified by (`_source_file`, `_source_row`), the row's positi
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from delta.tables import DeltaTable
 from pyarrow import fs
@@ -19,6 +19,7 @@ from telemetry.contracts import SourceContract
 from telemetry.environment import Environment, s3_filesystem
 
 MANIFEST = "_manifest.json"
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 SPARK_TYPES: dict[str, T.DataType] = {
     "string": T.StringType(),
     "int": T.IntegerType(),
@@ -30,6 +31,10 @@ SPARK_TYPES: dict[str, T.DataType] = {
 
 class LandingIncomplete(RuntimeError):
     """The landing has no manifest, so it may still be being written."""
+
+
+class ClockNotAdvanced(RuntimeError):
+    """This run's time is not later than rows already in Bronze (Silver's watermark needs it)."""
 
 
 @dataclass(frozen=True)
@@ -49,6 +54,19 @@ def require_manifest(filesystem: fs.FileSystem, root: str) -> None:
         raise LandingIncomplete(f"no {MANIFEST} in {root}: landing incomplete, refusing to ingest")
 
 
+def require_later_clock(now: datetime, latest: datetime | None) -> None:
+    """Refuse to stamp `now` unless it is later than every `_ingested_at` already in Bronze.
+
+    Silver recomputes identities with Bronze rows newer than its watermark (ADR-0005), so an
+    equal or earlier `_ingested_at` would be skipped silently.
+    """
+    if latest is not None and now <= latest:
+        raise ClockNotAdvanced(
+            f"ingest time {now.isoformat()} is not later than the latest Bronze _ingested_at "
+            f"{latest.isoformat()}: check the clock; refusing to write"
+        )
+
+
 def landing_files(filesystem: fs.FileSystem, root: str, source: str) -> list[str]:
     """Sorted parquet file paths of one source under the landing root."""
     selector = fs.FileSelector(f"{root}/{source}", recursive=True, allow_not_found=True)
@@ -66,8 +84,13 @@ def ingest(
     run_id: str,
     *,
     database: str = "bronze",
+    now: datetime | None = None,
 ) -> IngestResult:
-    """Append the not-yet-ingested landing files of one source to `<database>.<source>`."""
+    """Append the not-yet-ingested landing files of one source to `<database>.<source>`.
+
+    `now` (default: the current UTC time) stamps `_ingested_at`; it must be later than every
+    `_ingested_at` already in the table, or nothing is written (`ClockNotAdvanced`).
+    """
     scheme, _, lake = envt.lake_uri.partition("://")
     landing = f"{lake}/landing"
     filesystem = s3_filesystem(envt)
@@ -76,8 +99,13 @@ def ingest(
     table = f"{database}.{contract.name}"
     spark.sql(f"CREATE DATABASE IF NOT EXISTS {database}")
     ingested: set[str] = set()
+    latest: datetime | None = None
     if spark.catalog.tableExists(table):
-        ingested = {r[0] for r in spark.table(table).select("_source_file").distinct().collect()}
+        bronze = spark.table(table)
+        ingested = {r[0] for r in bronze.select("_source_file").distinct().collect()}
+        latest_us = bronze.agg(F.unix_micros(F.max("_ingested_at"))).collect()[0][0]
+        if latest_us is not None:
+            latest = EPOCH + timedelta(microseconds=latest_us)
     new = [
         uri
         for uri in (f"{scheme}://{p}" for p in landing_files(filesystem, landing, contract.name))
@@ -85,6 +113,8 @@ def ingest(
     ]
     if not new:
         return IngestResult(files_new=0, rows_appended=0)
+    stamp = datetime.now(UTC) if now is None else now
+    require_later_clock(stamp, latest)  # before any write
 
     rows = (
         spark.read.schema(spark_schema(contract))
@@ -94,7 +124,7 @@ def ingest(
             "*",
             F.col("_metadata.file_path").alias("_source_file"),
             F.col("_metadata.row_index").alias("_source_row"),
-            F.lit(datetime.now(UTC)).cast("timestamp").alias("_ingested_at"),
+            F.lit(stamp).cast("timestamp").alias("_ingested_at"),
             F.lit(run_id).alias("_run_id"),
         )
     )

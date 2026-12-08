@@ -30,6 +30,12 @@ rejects are matched to Bronze per row, never on business keys. Delta on s3a is s
     order), `_rejected_at` and `_run_id` (the gate run);
   - Bronze is never modified by the gate.
 
+- **Clock guard** (added in the Task 7 PR, Lead 2026-12-08): before writing, ingest requires its
+  `_ingested_at` to be later than every `_ingested_at` already in the table, and otherwise
+  fails with `ClockNotAdvanced`, because Silver's incremental watermark (ADR-0005) would skip
+  an equal or earlier stamp. Tested: equal and 1 µs earlier are refused with Bronze rows and
+  Delta version unchanged; 1 µs later appends.
+
 ## Alternatives
 - Ingest tracking table (file log) instead of reading `_source_file` from Bronze: a second
   write that can disagree with Bronze after a kill. Not taken.
