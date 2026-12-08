@@ -2,10 +2,14 @@
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, model_validator
+
+if TYPE_CHECKING:
+    from pyarrow import fs
 
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "config" / "environments"
 CREDENTIAL_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
@@ -101,23 +105,34 @@ def _describe(exc: ValidationError) -> str:
     return "; ".join(parts)
 
 
+def s3_filesystem(envt: Environment, fail_fast: bool = False) -> "fs.S3FileSystem":
+    """A pyarrow S3 filesystem for the lake; paths are "<bucket>/<key>"."""
+    from pyarrow import fs
+
+    url = urlsplit(envt.s3_endpoint)
+    options: dict[str, object] = {}
+    if fail_fast:
+        options = {
+            "connect_timeout": 2,
+            "request_timeout": 5,
+            "retry_strategy": fs.AwsStandardS3RetryStrategy(max_attempts=1),
+        }
+    return fs.S3FileSystem(
+        endpoint_override=url.netloc,
+        scheme=url.scheme,
+        access_key=envt.access_key_id.get_secret_value(),
+        secret_key=envt.secret_access_key.get_secret_value(),
+        **options,
+    )
+
+
 def check_storage(envt: Environment) -> None:
     """Fail fast, naming endpoint and bucket, if the lake bucket is not usable."""
     from pyarrow import fs
 
     where = f"endpoint {envt.s3_endpoint}, bucket {envt.bucket!r}"
-    url = urlsplit(envt.s3_endpoint)
     try:
-        s3 = fs.S3FileSystem(
-            endpoint_override=url.netloc,
-            scheme=url.scheme or "https",
-            access_key=envt.access_key_id.get_secret_value(),
-            secret_key=envt.secret_access_key.get_secret_value(),
-            connect_timeout=2,
-            request_timeout=5,
-            retry_strategy=fs.AwsStandardS3RetryStrategy(max_attempts=1),
-        )
-        info = s3.get_file_info(envt.bucket)
+        info = s3_filesystem(envt, fail_fast=True).get_file_info(envt.bucket)
     except (OSError, ValueError) as exc:  # pyarrow raises ArrowInvalid (a ValueError) too
         raise StorageUnavailable(f"object store unusable ({where}): {exc}") from exc
     if info.type != fs.FileType.Directory:

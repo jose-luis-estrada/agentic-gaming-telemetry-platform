@@ -35,6 +35,8 @@ and CI runs use `.env.example` as the dummy fallback (M1 plan, decision D1).
 - `make format`, `make lint`, `make typecheck`, `make test` - individual steps
 - `make up`, `make down`, `make shell`, `make bucket` - local Compose stack (SeaweedFS + pipeline)
 - `make test-integration` - integration tests inside the pipeline container (needs `make up`)
+- `python -m telemetry.cli {generate --profile P | ingest --source S | gate --source S}` - pipeline
+  stages, run inside the pipeline container (`make shell`)
 
 ## Working rules
 - TDD: write a failing test first, watch it fail, then implement. Bug fixes start with a regression test.

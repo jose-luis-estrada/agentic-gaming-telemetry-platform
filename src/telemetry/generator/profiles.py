@@ -44,7 +44,8 @@ class Profile(BaseModel):
     version_after_drift: str
     null_timestamp_rows: int = Field(ge=0)  # invalid rows: event_timestamp is null
     purchases_per_day: int = Field(gt=0)
-    max_chunk_rows: int = Field(gt=0)  # memory bound: rows generated per (day, producer)
+    # A guard, not a splitter: validation fails if one (day, producer) chunk would exceed it.
+    max_chunk_rows: int = Field(gt=0)
 
     @property
     def duplicate_copies(self) -> int:
