@@ -196,3 +196,65 @@ def test_landing_without_manifest_is_refused(spark: SparkSession) -> None:
     assert spark_schema(contract)  # the session is never touched: refused before any read
     with pytest.raises(LandingIncomplete, match=r"no _manifest\.json"):
         ingest(spark, contract, envt.model_copy(update={"lake_uri": f"s3a://{lake}"}), "r")
+
+
+def test_incremental_ingest_and_gate_add_only_the_new_file_and_its_rejects() -> None:
+    """A new landing file after a complete run: ingested alone; its rejects are inserted even
+    when they share a _source_row or an event_id with existing rejects (D3 row identity)."""
+    lake = f"lake/_it/{uuid.uuid4().hex}"
+    s3 = s3_filesystem(load_environment("local", os.environ))
+    ts = datetime(2026, 1, 1, 12, tzinfo=UTC)
+
+    def ev(event_id: str, event_ts: datetime | None) -> dict[str, object]:
+        return {
+            "event_id": event_id,
+            "player_id": "pl1",
+            "game_id": 1,
+            "event_type": "x",
+            "event_timestamp": event_ts,
+            "ingestion_timestamp": ts,
+            "producer_id": 1,
+            "source_sequence_number": 1,
+            "metadata": "{}",
+            "stack_trace": None,
+        }
+
+    day = f"{lake}/landing/player_events/event_date=2026-01-01"
+    _write(s3, f"{day}/a.parquet", [ev("e1", None), ev("e2", None), ev("e3", ts)])
+    with s3.open_output_stream(f"{lake}/landing/_manifest.json") as f:
+        f.write(b"{}")
+    tag = uuid.uuid4().hex[:8]
+    cfg = {
+        "lake_uri": f"s3a://{lake}",
+        "bronze": f"it_bronze_{tag}",
+        "quarantine": f"it_quarantine_{tag}",
+    }
+    first = _steps({**cfg, "steps": ["ingest:player_events", "gate:player_events"]})
+    assert first["gate:player_events"]["rejected"] == 2  # a:0 (e1), a:1 (e2)
+
+    # c.parquet: row 0 is another invalid copy of e1 (same event_id as quarantined a:0),
+    # row 1 is invalid e5 (same _source_row as quarantined a:1), row 2 is clean.
+    _write(s3, f"{day}/c.parquet", [ev("e1", None), ev("e5", None), ev("e6", ts)])
+    second = _steps(
+        {
+            **cfg,
+            "steps": [
+                "ingest:player_events",
+                "gate:player_events",
+                "gate:player_events",
+                "stats:player_events",
+            ],
+        }
+    )
+    assert second["ingest:player_events"]["files_new"] == 1
+    assert second["ingest:player_events"]["rows_appended"] == 3
+    assert second["gate:player_events"]["rejected"] == 2
+    assert second["gate:player_events#2"]["rejected"] == 0
+    stats = second["stats:player_events"]
+    assert stats["bronze_rows"] == stats["bronze_keys"] == 6
+    assert [r[:2] + r[3:] for r in stats["rejects"]] == [
+        ["a.parquet", 0, "e1"],
+        ["a.parquet", 1, "e2"],
+        ["c.parquet", 0, "e1"],
+        ["c.parquet", 1, "e5"],
+    ]

@@ -101,6 +101,7 @@ def ingest(
     rows.write.format("delta").mode("append").partitionBy(contract.partition_column).saveAsTable(
         table
     )
+    # The latest commit is this append: stages are single-writer (spec section 6, ADR-0004).
     metrics = DeltaTable.forName(spark, table).history(1).first()
     appended = int(metrics["operationMetrics"]["numOutputRows"]) if metrics else 0
     return IngestResult(files_new=len(new), rows_appended=appended)

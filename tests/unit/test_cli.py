@@ -42,3 +42,23 @@ def test_stage_logging_hides_py4j_chatter() -> None:
     setup_logging()
     assert logging.getLogger("py4j").getEffectiveLevel() == logging.WARNING
     assert logging.getLogger("telemetry.cli").getEffectiveLevel() == logging.INFO
+
+
+def test_storage_is_checked_before_any_spark_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    import telemetry.environment as environment
+    from telemetry.cli import main
+    from telemetry.environment import StorageUnavailable
+
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "a")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "b")
+
+    def unavailable(_: object) -> None:
+        raise StorageUnavailable("bucket missing (endpoint http://seaweedfs:8333, bucket 'lake')")
+
+    def no_spark(*_: object) -> None:
+        raise AssertionError("build_spark must not run when storage is unavailable")
+
+    monkeypatch.setattr(environment, "check_storage", unavailable)
+    monkeypatch.setattr(environment, "build_spark", no_spark)
+    with pytest.raises(StorageUnavailable, match="bucket missing"):
+        main(["ingest", "--source", "player_events"])

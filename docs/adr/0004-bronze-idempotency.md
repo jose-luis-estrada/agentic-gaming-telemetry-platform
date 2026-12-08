@@ -43,13 +43,25 @@ rejects are matched to Bronze per row, never on business keys. Delta on s3a is s
 - **Kill recovery:** a kill before the ingest commit leaves Bronze unchanged, and the rerun
   reads the same files. A kill after the ingest commit and before (or during) the gate leaves
   Bronze complete; the rerun ingests no file and the gate inserts the missing rejects. A MERGE is
-  one Delta commit, so quarantine is never half-written.
+  one Delta commit, so quarantine is never half-written. The stage-boundary case is tested; the
+  mid-commit cases are argued from Delta's atomic commits, not drilled (the live drill is Lead
+  checkpoint 3).
+- **Known window:** the first ingest of a source creates the table (`saveAsTable`, a Delta commit
+  followed by metastore registration). A kill between the two leaves data at the table location
+  without a metastore entry; the rerun then fails loudly instead of re-ingesting, and needs a
+  manual fix. Later ingests append to a registered table and are not affected.
+- **What is ingested:** once the manifest exists, every `*.parquet` under
+  `landing/<source>/` not yet in Bronze is ingested, including files landed later (they are new
+  data, not duplicates). The read applies the contract schema: a contract column missing from a
+  file reads as null (and fails a row rule if one applies); a column not in the contract is not
+  read. Schema drift beyond the contract is therefore not detected here.
 - `(_source_file, _source_row)` is unique in Bronze as long as stages are not run concurrently
   (single-writer rule); concurrent ingests of one source could both append the same file.
 - Every ingest collects the distinct `_source_file` values (~31k for dev) to the driver; fine at
   M1 scale, a known limit for the post-M1 50M/500M profiles.
 - A MERGE that inserts nothing writes no Delta commit, so the gate counts quarantine rows before
-  and after instead of reading commit metrics.
+  and after instead of reading commit metrics. The gate's `checked` count and its MERGE read
+  Bronze separately; they agree under the single-writer rule.
 - Quarantine drops Bronze's `_run_id` (the ingest run) and records the gate run instead.
 
 ## Verification
@@ -62,7 +74,11 @@ All in the pipeline container on the arm64 host, branch `feat/bronze-quality`.
     unchanged;
   - D3: two copies of one event_id, one with a null timestamp: only that copy is quarantined;
     null `ingestion_timestamp` and both-null rows carry the right rule names;
-  - landing without manifest: refused.
+  - landing without manifest: refused;
+  - incremental: a new file after a complete run is ingested alone, and its rejects are inserted
+    although they share a `_source_row` or an `event_id` with existing rejects. With the MERGE
+    key reduced to `_source_row` the test fails (0 of 2 inserted), and with `event_id` it fails
+    (1 of 2).
 - dev through `python -m telemetry.cli` (generate, ingest, gate, then ingest and gate again):
   `bronze.player_events` 5,050,000 rows, 5,050,000 unique row keys, 30,968 files, 5,000,000
   distinct `event_id`, one Delta commit; `bronze.purchases` 350,000; quarantine 0 (dev seeds no
