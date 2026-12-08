@@ -35,6 +35,8 @@ class Environment(BaseModel):
     @model_validator(mode="after")
     def _consistent(self) -> "Environment":
         url = urlsplit(self.s3_endpoint)
+        if url.username is not None or url.password is not None:
+            raise ValueError("s3_endpoint must not contain user info (credentials come from env)")
         if url.scheme not in ("http", "https") or not url.hostname:
             raise ValueError(
                 f"s3_endpoint {self.s3_endpoint!r} must be http:// or https://host:port"
@@ -58,7 +60,14 @@ def load_environment(
     except FileNotFoundError:
         raise ConfigError(f"no environment config {path}") from None
     except yaml.YAMLError as exc:
-        raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
+        # Report the position only: the YAML error quotes file content, which must not leak.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        raw, invalid = None, f"{path}: invalid YAML{where}"
+    else:
+        invalid = ""
+    if invalid:
+        raise ConfigError(invalid)  # outside `except`: no chained YAMLError
     for var in CREDENTIAL_VARS:
         if not env.get(var):
             raise ConfigError(f"environment variable {var} is not set")
