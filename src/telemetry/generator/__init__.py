@@ -48,6 +48,7 @@ class GroundTruth(BaseModel):
     identical_copies: int  # copies byte-identical to their original
     out_of_window: int  # copies ingested > dedup window after the first delivery (survive)
     late_rows: int  # events first delivered 1h..late_max_hours after event time
+    late_after_close: int  # Silver rows whose ingestion - event time > 48h (Gold horizon)
     invalid_rows: int  # null event_timestamp (quarantined); never copied, never late
     hot_game_share: float  # share of distinct events in game 1
     first_drift_ts: datetime  # earliest event_timestamp with network_type in metadata
@@ -124,7 +125,7 @@ def generate(profile: Profile, out: Writer, sources: Path = SOURCES) -> GroundTr
     chunks = plan_chunks(profile)
     landed_by_date: dict[str, int] = {}
     purchases_by_date: dict[str, int] = {}
-    hot, first_drift = 0, None
+    hot, first_drift, late_after_close = 0, None, 0
     for day in range(profile.days):
         date = f"{profile.start_date + timedelta(days=day):%Y-%m-%d}"
         players = []
@@ -136,6 +137,7 @@ def generate(profile: Profile, out: Writer, sources: Path = SOURCES) -> GroundTr
             landed_by_date[date] = landed_by_date.get(date, 0) + chunk.rows
             players.append(ev.valid_players)
             hot += ev.hot_events
+            late_after_close += ev.late_after_close
             if ev.first_drift_us is not None:
                 first_drift = min(first_drift or ev.first_drift_us, ev.first_drift_us)
         table, ts = generate_purchases(
@@ -161,6 +163,7 @@ def generate(profile: Profile, out: Writer, sources: Path = SOURCES) -> GroundTr
         identical_copies=profile.identical_copies,
         out_of_window=profile.out_of_window_copies,
         late_rows=profile.late_rows,
+        late_after_close=late_after_close,
         invalid_rows=profile.null_timestamp_rows,
         hot_game_share=hot / profile.distinct_events,
         first_drift_ts=datetime.fromtimestamp(first_drift / US, UTC),

@@ -11,6 +11,7 @@ from telemetry.generator.profiles import Profile
 US = 1_000_000
 HOUR_US = 3600 * US
 DAY_US = 24 * HOUR_US
+LATE_HORIZON_HOURS = 48  # Gold accepts ingestion - event <= 48h (spec 5a); = dbt var
 EVENT_TYPES = ["session_start", "match_start", "match_end", "level_up", "session_end"]
 NETWORK_TYPES = ["wifi", "ethernet"]
 
@@ -38,6 +39,7 @@ class EventChunk:
     ingest_us: np.ndarray  # per row, aligned with table
     valid_players: np.ndarray  # player numbers seen in rows with an event_timestamp
     hot_events: int  # distinct events of game 1
+    late_after_close: int  # Silver survivors whose own ingestion - event > the horizon
     first_drift_us: int | None  # earliest valid event time carrying network_type
 
 
@@ -128,11 +130,22 @@ def generate_events(
     by_time = np.lexsort((seq, row_ingest))
 
     valid = np.setdiff1d(np.arange(n), invalid)
+    # Silver survivors (ADR-0005): an in-window copy is delivered later with a higher sequence,
+    # so it wins over its original; an out-of-window copy survives next to its original.
+    in_win = slice(chunk.identical, chunk.identical + in_window)
+    beyond = slice(chunk.identical + in_window, chunk.copies)
+    winner_ingest = ingest_us.copy()
+    winner_ingest[copied[in_win]] += copy_delay[in_win]
+    horizon = LATE_HORIZON_HOURS * HOUR_US
+    late_after_close = int((winner_ingest[valid] - event_us[valid] > horizon).sum()) + int(
+        (ingest_us[copied[beyond]] + copy_delay[beyond] - event_us[copied[beyond]] > horizon).sum()
+    )
     drift_valid = event_us[valid][drift[valid]]
     return EventChunk(
         table=table.take(pa.array(by_time)),
         ingest_us=row_ingest[by_time],
         valid_players=np.unique(player[valid]),
         hot_events=int((game == 1).sum()),
+        late_after_close=late_after_close,
         first_drift_us=int(drift_valid.min()) if len(drift_valid) else None,
     )
