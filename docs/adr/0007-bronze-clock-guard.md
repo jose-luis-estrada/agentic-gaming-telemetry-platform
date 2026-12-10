@@ -12,7 +12,7 @@ watermark and Silver skips them without an error. The Lead asked (2026-12-08) fo
 fails explicitly before writing, in the Task 7 PR as a separate commit.
 
 ## Decision
-- Before reading landing files or writing, `ingest` reads the latest `_ingested_at` in
+- Before reading landing file contents or writing, `ingest` reads the latest `_ingested_at` in
   `bronze.<source>` and calls `require_later_clock(now, latest)`. It raises `ClockNotAdvanced`
   unless `now` is strictly later. An empty or new table passes.
 - The check runs after the "no new files" early return, so a rerun with nothing to ingest is
