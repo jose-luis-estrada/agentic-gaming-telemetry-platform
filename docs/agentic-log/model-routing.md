@@ -106,3 +106,7 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-08 | #11 | 2 (scoped to fixes) | sonnet | 27,713 | 11 | 40 s | Ready to merge | 0/0/3 | 0 | 07c573f |
 | 2026-12-08 | #12 | 1 | sonnet | 44,771 | 10 | 79 s | Ready to merge | 0/0/6 | 0 | 373452a |
 | 2026-12-08 | #12 | 2 (scoped to fixes) | sonnet | 29,652 | 14 | 55 s | Ready to merge | 0/0/3 | 0 | 6544619 |
+| 2026-12-08 | #13 | 1 | sonnet | 60,345 | 14 | 72 s | With fixes | 1/0/5 | 0 | fae5c66 |
+| 2026-12-08 | #13 | 2 (scoped to fixes) | sonnet | 47,518 | 14 | 38 s | Ready to merge | 0/0/2 | 0 | 795eb33 |
+| 2026-12-08 | #13 | 3 (final, scoped to the docs commit) | sonnet | 29,314 | 13 | 31 s | Ready | 0/0/2 | 0 | f46bd38 |
+| 2026-12-09 | Checkpoint 2, pre-PR (Lead-requested; uncommitted working tree on `feat/game-health-daily`) | 1 | sonnet | 26,386 | 9 | 32 s | With fixes | 1/3/4 | 0 | working tree on 9f6595d |

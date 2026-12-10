@@ -52,9 +52,12 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   `event_timestamp`) refreshes only the new date's watermark; the old date is not rebuilt and
   keeps a stale Gold row. `assert_horizon_split` is expected to fail on that date (untested).
   The generator is not expected to produce it: copies keep their original's `event_timestamp`.
-- **Recovery (unverified):** after `assert_horizon_split` fails, rebuild the affected Gold
-  models whole, in the pipeline container:
-  `dbt build --project-dir dbt --profiles-dir dbt/profiles --full-refresh --select <model>`.
+- **Recovery (unverified):** after `assert_horizon_split` or `assert_game_health_event_totals`
+  fails, rebuild all four Gold models whole, in the pipeline container, selected together so
+  every Gold singular test reruns (a test whose parents are not all selected may be skipped):
+  `dbt build --project-dir dbt --profiles-dir dbt/profiles --full-refresh --select player_daily
+  late_after_close revenue_daily game_health_daily`. `game_health_daily` reads the same Silver
+  rows as `player_daily`, so a stale `player_daily` date is assumed stale there too.
   Expected to restore correctness because a full refresh does the same work as the first build,
   which gave correct counts on tiny and dev. Not run.
 - **Open, Lead checkpoint 3:** reproduce both scenarios above (a date whose within-horizon rows
@@ -65,8 +68,14 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   watermark does not advance and it re-scans those partitions next run (no rows change).
 - Every incremental run scans Silver for the changed partitions (dev rerun of Silver + Gold with
   tests: 108 s). Revisit with the post-M1 scalability evaluation.
-- `game_health_daily` (Lead) can reuse `gold_input` and `within_horizon` to follow the same
-  partition contract.
+- `game_health_daily` (Lead, checkpoint 2; grain `event_date`, `game_id`) reuses `gold_input`
+  and `within_horizon`, so it follows the same partition contract. `assert_game_health_event_totals`
+  checks that its daily `events` equal `player_daily`'s.
+- **Deferred data quality concern:** `player_id` and `game_id` are nullable in the
+  `player_events` contract and no row rule quarantines a NULL. Such a row would form a NULL
+  group in `player_daily` or `game_health_daily` and fail that model's `not_null` test, so the
+  build fails loudly instead of being silently wrong. The generator produces no NULLs. Contracts
+  and ingestion are unchanged in M1; a quarantine rule or a decision on NULL keys is deferred.
 
 ## Verification
 In the pipeline container, branch `feat/gold`.

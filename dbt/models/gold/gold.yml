@@ -1,6 +1,5 @@
 version: 2
 
-# game_health_daily is the Lead's model (checkpoint 2) and is not defined here.
 models:
   - name: player_daily
     description: Per player and event_date, Silver events within the 48h horizon.
@@ -37,4 +36,39 @@ models:
       - name: dedup_group
         data_tests: [not_null]
       - name: event_date
+        data_tests: [not_null]
+  - name: game_health_daily
+    description: Daily player engagement and gameplay metrics per game, based on Silver events within the 48h horizon.
+    data_tests:
+      - unique:
+          column_name: "concat(cast(event_date as string), '|', cast(game_id as string))"
+    columns:
+      - name: event_date
+        data_tests: [not_null]
+      - name: game_id
+        description: >-
+          Nullable in the player_events contract and not quarantined, so a NULL game_id would form
+          its own group and fail this not_null test (deferred data quality concern, ADR-0006).
+        data_tests: [not_null]
+      - name: events
+        data_tests: [not_null]
+      - name: active_players
+        data_tests: [not_null]
+      - name: sessions_started
+        data_tests: [not_null]
+      - name: sessions_ended
+        data_tests: [not_null]
+      - name: matches_started
+        data_tests: [not_null]
+      - name: matches_completed
+        data_tests: [not_null]
+      - name: level_ups
+        data_tests: [not_null]
+      - name: events_per_player
+        description: Average number of events per active player.
+      - name: sessions_per_player
+        description: Average number of sessions started per active player.
+      - name: matches_per_player
+        description: Average number of matches started per active player.
+      - name: _partition_watermark
         data_tests: [not_null]

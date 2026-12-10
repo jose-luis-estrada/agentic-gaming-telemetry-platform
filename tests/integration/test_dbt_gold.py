@@ -1,4 +1,4 @@
-"""Gold dbt models except the Lead's game_health_daily (plan Task 7, spec 5a, Review Focus 1, 3)."""
+"""Gold dbt models (plan Task 7 and Lead checkpoint 2, spec 5a, Review Focus 1, 3)."""
 
 import json
 import os
@@ -20,11 +20,25 @@ from telemetry.generator.writer import FileSystemWriter
 
 DBT = Path(__file__).parents[2] / "dbt"
 SOURCES = Path(__file__).parents[2] / "config" / "sources"
-GOLD = ["player_daily", "revenue_daily", "late_after_close"]
+GOLD = ["player_daily", "revenue_daily", "late_after_close", "game_health_daily"]
 COLS = {
     "player_daily": ["event_date", "player_id", "events"],
     "revenue_daily": ["event_date", "item_category", "purchases", "revenue_usd"],
     "late_after_close": ["event_date", "event_id", "dedup_group"],
+    "game_health_daily": [
+        "event_date",
+        "game_id",
+        "events",
+        "active_players",
+        "sessions_started",
+        "sessions_ended",
+        "matches_started",
+        "matches_completed",
+        "level_ups",
+        "events_per_player",
+        "sessions_per_player",
+        "matches_per_player",
+    ],
 }
 T0 = datetime(2026, 1, 1, 12, tzinfo=UTC)
 H = timedelta(hours=1)
@@ -75,8 +89,6 @@ def _build(cfg: dict[str, Any], tmp: Path) -> dict[str, dict[str, Any]]:
             str(tmp / "target"),
             "--log-path",
             str(tmp / "logs"),
-            "--exclude",
-            "game_health_daily",
             "--vars",
             json.dumps({"db_prefix": cfg["prefix"]}),
         ],
@@ -129,13 +141,15 @@ def pu(purchase_id: str, day: int, price: float) -> dict[str, object]:
     }
 
 
-def ev(event_id: str, day: int, late: timedelta, player: str = "pl1") -> dict[str, object]:
+def ev(
+    event_id: str, day: int, late: timedelta, event_type: str, player: str = "pl1"
+) -> dict[str, object]:
     ts = T0 + timedelta(days=day)
     return {
         "event_id": event_id,
         "player_id": player,
         "game_id": 1,
-        "event_type": "level_up",
+        "event_type": event_type,
         "event_timestamp": ts,
         "ingestion_timestamp": ts + late,
         "producer_id": 1,
@@ -149,15 +163,21 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
     lake = f"lake/_it/{uuid.uuid4().hex}"
     s3 = s3_filesystem(load_environment("local", os.environ))
     landing = f"{lake}/landing/player_events"
-    for day in (0, 1, 2):
+    # Event types per day (a, b on time; c late, so game_health_daily must not count it).
+    types = [
+        ("session_start", "match_start", "session_start"),
+        ("match_end", "level_up", "match_start"),
+        ("session_end", "level_up", "level_up"),
+    ]
+    for day, (ta, tb, tc) in enumerate(types):
         _write(
             s3,
             f"{landing}/event_date=2026-01-0{day + 1}/a.parquet",
             "player_events",
             [
-                ev(f"e{day}a", day, 1 * H),
-                ev(f"e{day}b", day, 48 * H),  # exactly at the horizon: accepted
-                ev(f"e{day}c", day, 48 * H + timedelta(microseconds=1)),  # past it: late
+                ev(f"e{day}a", day, 1 * H, ta),
+                ev(f"e{day}b", day, 48 * H, tb),  # exactly at the horizon: accepted
+                ev(f"e{day}c", day, 48 * H + timedelta(microseconds=1), tc),  # past it: late
             ],
         )
     purchases = f"{lake}/landing/purchases"
@@ -171,6 +191,13 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         ["2026-01-01", "pl1", 2],
         ["2026-01-02", "pl1", 2],
         ["2026-01-03", "pl1", 2],
+    ]
+    # date, game, events, players, sessions started/ended, matches started/completed, level ups,
+    # then events, sessions and matches per player.
+    assert first["gold:game_health_daily"]["sample"] == [
+        ["2026-01-01", 1, 2, 1, 1, 0, 1, 0, 0, 2.0, 1.0, 1.0],
+        ["2026-01-02", 1, 2, 1, 0, 0, 0, 1, 1, 2.0, 0.0, 0.0],
+        ["2026-01-03", 1, 2, 1, 0, 1, 0, 0, 1, 2.0, 0.0, 0.0],
     ]
     assert first["gold:late_after_close"]["sample"] == [
         ["2026-01-01", "e0c", 0],
@@ -191,8 +218,8 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         f"{landing}/event_date=2026-01-02/b.parquet",
         "player_events",
         [
-            ev("e1d", 1, 60 * H),
-            ev("e1e", 1, 1 * H, player="pl2"),
+            ev("e1d", 1, 60 * H, "session_end"),
+            ev("e1e", 1, 1 * H, "session_start", player="pl2"),
         ],
     )
     second = _build(cfg, tmp_path)
@@ -201,6 +228,12 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         ["2026-01-02", "pl1", 2],
         ["2026-01-02", "pl2", 1],
         ["2026-01-03", "pl1", 2],
+    ]
+    # 2026-01-02: e1e (pl2, on time) counts; e1d (60h late) does not. Ratios 3/2 and 1/2.
+    assert second["gold:game_health_daily"]["sample"] == [
+        ["2026-01-01", 1, 2, 1, 1, 0, 1, 0, 0, 2.0, 1.0, 1.0],
+        ["2026-01-02", 1, 3, 2, 1, 0, 0, 1, 1, 1.5, 0.5, 0.0],
+        ["2026-01-03", 1, 2, 1, 0, 1, 0, 0, 1, 2.0, 0.0, 0.0],
     ]
     assert ["2026-01-02", "e1d", 0] in second["gold:late_after_close"]["sample"]
     assert second["gold:revenue_daily"]["sample"] == [
@@ -211,6 +244,7 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         "player_daily": "2026-01-02",
         "late_after_close": "2026-01-02",
         "revenue_daily": "2026-01-01",
+        "game_health_daily": "2026-01-02",
     }
     for model, date in rewritten.items():
         before = first[f"gold:{model}"]["files_by_date"]
