@@ -56,8 +56,10 @@ def plan(
     ]
 
 
-def run_subprocess(stage: Stage) -> int:
-    return subprocess.run(stage.argv, check=False).returncode
+def run_subprocess(stage: Stage, pass_fds: tuple[int, ...] = ()) -> int:
+    """Run one stage. Pass the lock's fd: the stage then holds the lock too, so killing only
+    the orchestrator cannot admit a second writer while this stage still writes."""
+    return subprocess.run(stage.argv, check=False, pass_fds=pass_fds).returncode
 
 
 def run(stages: Sequence[Stage], runner: Callable[[Stage], int] = run_subprocess) -> int:
@@ -77,10 +79,12 @@ def run(stages: Sequence[Stage], runner: Callable[[Stage], int] = run_subprocess
 
 
 @contextmanager
-def single_writer(lock: Path = LOCK) -> Iterator[None]:
-    """Hold an exclusive, non-blocking flock for the whole run.
+def single_writer(lock: Path = LOCK) -> Iterator[int]:
+    """Hold an exclusive, non-blocking flock for the whole run; yields the lock's fd.
 
-    The kernel releases it when the process exits, so a killed run leaves no stale lock.
+    flock belongs to the open file, shared by every process the fd is passed to: the kernel
+    releases it when the run and every stage holding the fd have exited, so a killed run
+    leaves no stale lock, and an orphaned stage keeps it until it stops writing.
     """
     with lock.open("a") as handle:
         try:
@@ -88,6 +92,6 @@ def single_writer(lock: Path = LOCK) -> Iterator[None]:
         except BlockingIOError:
             raise WriterBusy(f"another pipeline run holds {lock}; wait for it to finish") from None
         try:
-            yield
+            yield handle.fileno()
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)

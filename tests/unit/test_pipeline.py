@@ -4,6 +4,7 @@ import json
 import logging
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -91,7 +92,7 @@ def test_each_stage_is_logged_with_its_outcome(caplog: pytest.LogCaptureFixture)
     stages = plan("tiny", env="local", dbt_target="local", prefix=None, run_id="r")
     with caplog.at_level(logging.INFO, logger="telemetry.pipeline"):
         run(stages[:2], _runner({"ingest player_events": 1}, []))
-    done = [r.fields for r in caplog.records if hasattr(r, "fields")]  # type: ignore[attr-defined]
+    done = [r.fields for r in caplog.records if hasattr(r, "fields")]
     assert [(f["stage"], f["exit_code"]) for f in done] == [
         ("generate", 0),
         ("ingest player_events", 1),
@@ -146,3 +147,42 @@ def test_the_lock_is_released_when_the_holder_is_killed(tmp_path: Path) -> None:
     holder.wait()
     with single_writer(lock):
         pass
+
+
+ORPHAN = """
+import os, sys
+from pathlib import Path
+from telemetry.pipeline import Stage, run_subprocess, single_writer
+child = "import os, time; print(os.getpid(), flush=True); time.sleep(120)"
+with single_writer(Path(sys.argv[1])) as fd:
+    print("held", flush=True)
+    run_subprocess(Stage("stage", [sys.executable, "-c", child]), pass_fds=(fd,))
+"""
+
+
+def test_a_running_stage_keeps_the_lock_after_the_pipeline_is_killed(tmp_path: Path) -> None:
+    """Review PR #15 r1: killing only the orchestrator must not admit a second writer while its
+    stage process still writes; the lock lives until that stage exits too."""
+    import os
+    import signal
+
+    lock = tmp_path / "pipeline.lock"
+    holder = subprocess.Popen(
+        [sys.executable, "-c", ORPHAN, str(lock)], stdout=subprocess.PIPE, text=True
+    )
+    assert holder.stdout is not None and holder.stdout.readline().strip() == "held"
+    child = int(holder.stdout.readline())
+    holder.kill()
+    holder.wait()
+    try:
+        with pytest.raises(WriterBusy), single_writer(lock):
+            pass
+    finally:
+        os.kill(child, signal.SIGKILL)
+    for _ in range(100):  # the orphan is reaped by init; then the lock is free
+        try:
+            with single_writer(lock):
+                return
+        except WriterBusy:
+            time.sleep(0.05)
+    raise AssertionError("lock still held after the stage exited")

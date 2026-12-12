@@ -25,8 +25,11 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   non-zero exit code and returns it, so dbt never runs after a failed gate.
 - The run holds an exclusive, non-blocking `fcntl.flock` on `/metastore/pipeline.lock` for its
   whole duration. A second `pipeline` run fails at once with `WriterBusy` ("another pipeline run
-  holds /metastore/pipeline.lock") and exit code 1, before any stage starts. The kernel
-  releases the lock when the holder exits or is killed, so there is never a stale lock to clear.
+  holds /metastore/pipeline.lock") and exit code 1, before any stage starts. The lock's file
+  descriptor is passed to every stage process (`pass_fds`), and a `flock` belongs to the open
+  file shared by all of them: the kernel releases it only when the orchestrator and every stage
+  holding it have exited. A killed run therefore leaves no stale lock, and killing only the
+  orchestrator cannot admit a second writer while an orphaned stage still writes.
 - The embedded Derby metastore is a second, cruder guard: it refuses a second Hive-enabled
   JVM on the same `metastore_db` (assumed, not tested here).
 - No runtime "every Bronze row is gated" precondition before dbt: it would cost another Spark
@@ -53,7 +56,11 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   - `make test-integration` and `make test-e2e` do not take it either; run them one at a time
     (they already share the single-process Derby metastore).
   - The lock is advisory: any process that ignores it is not stopped by it.
-- Recovery after a run killed mid-write is a rerun of `make pipeline`: the lock is gone, the
+  - A stage's own children inherit the lock only if they keep the fd open. The Spark JVM of an
+    ingest, gate, reconcile or dbt-spark session exits with its Python process, so the Python
+    stage process holding the fd is the one that matters (argued, not tested).
+- Recovery after a run killed mid-write is a rerun of `make pipeline` once no stage is still
+  running (a rerun before then fails with `WriterBusy`): the lock is free, the
   landing guard resumes an interrupted generation, and every stage is idempotent
   (ADR-0004, ADR-0005, ADR-0006). The live drill is Lead checkpoint 3.
 
@@ -61,7 +68,8 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
 - Unit (`tests/unit/test_pipeline.py`): stage order; both gates before `dbt build`; a failing
   stage stops the run with its exit code and nothing after it runs; the lock refuses a second
   holder in the same process and in another process, and is free again after the holder is
-  killed with SIGKILL.
+  killed with SIGKILL; after the orchestrator is SIGKILLed while a stage process runs, the lock
+  stays busy until that stage exits (added after review round 1 of PR #15).
 - Unit (`tests/unit/test_cli.py`): `pipeline` runs the planned stages inside the lock; a busy
   lock exits 1 without running a stage.
 - End to end (`tests/e2e/test_pipeline_tiny.py`, inside the container): while a tiny pipeline

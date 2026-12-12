@@ -7,7 +7,9 @@ The truth is the landing's own `_manifest.json`, written last by the generator.
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from telemetry.generator import MANIFEST, GroundTruth
+from pydantic import ValidationError
+
+from telemetry.generator import MANIFEST, GroundTruth, invalid_fields
 from telemetry.reconcile.checks import CheckResult, Measured, checks, failed
 
 if TYPE_CHECKING:
@@ -15,14 +17,22 @@ if TYPE_CHECKING:
 
     from telemetry.environment import Environment
 
-__all__ = ["CheckResult", "Measured", "failed", "load_truth", "measure", "reconcile"]
+__all__ = [
+    "CheckResult",
+    "Measured",
+    "TruthUnavailable",
+    "failed",
+    "load_truth",
+    "measure",
+    "reconcile",
+]
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 HOUR_US = 3_600_000_000  # generator: on-time events arrive within a minute, late ones >= 1h
 
 
-class NoManifest(RuntimeError):
-    """The landing has no manifest: generation never finished, so there is no truth."""
+class TruthUnavailable(RuntimeError):
+    """The landing has no usable manifest (never finished, or written by an older generator)."""
 
 
 def load_truth(envt: "Environment") -> GroundTruth:
@@ -31,8 +41,14 @@ def load_truth(envt: "Environment") -> GroundTruth:
     writer = landing_writer(envt)
     data = writer.read(MANIFEST)
     if data is None:
-        raise NoManifest(f"no {MANIFEST} in {writer.root}: run generate first")
-    return GroundTruth.model_validate_json(data)
+        raise TruthUnavailable(f"no {MANIFEST} in {writer.root}: run generate first")
+    try:
+        return GroundTruth.model_validate_json(data)
+    except ValidationError as exc:
+        raise TruthUnavailable(
+            f"{MANIFEST} in {writer.root} is unreadable ({invalid_fields(exc)}): "
+            "it was written by an older generator; regenerate or upgrade it"
+        ) from None
 
 
 def _scalar(spark: "SparkSession", sql: str) -> int:
@@ -55,7 +71,7 @@ def measure(spark: "SparkSession", db_prefix: str = "") -> Measured:
         from (
             select event_id,
                    min(unix_micros(ingestion_timestamp)) as first_us,
-                   min(unix_micros(event_timestamp)) as event_us,
+                   min(unix_micros(event_timestamp)) as event_us,  -- copies share it
                    min(game_id) as game_id
             from {bronze}.player_events
             where event_timestamp is not null

@@ -34,6 +34,7 @@ __all__ = [
     "LandingConflict",
     "generate",
     "generate_landing",
+    "invalid_fields",
     "plan_chunks",
 ]
 
@@ -189,6 +190,14 @@ def generate(profile: Profile, out: Writer, sources: Path = SOURCES) -> GroundTr
     return truth
 
 
+def invalid_fields(exc: ValidationError) -> str:
+    """Field names and messages only: never the manifest content."""
+    return "; ".join(
+        f"{'.'.join(map(str, e['loc'])) or 'document'}: {e['msg']}"
+        for e in exc.errors(include_input=False)
+    )
+
+
 class LandingConflict(RuntimeError):
     """The landing holds something other than this profile's data; nothing was changed."""
 
@@ -220,13 +229,8 @@ def generate_landing(profile: Profile, out: Writer) -> tuple[GroundTruth, bool]:
         try:
             truth = GroundTruth.model_validate_json(manifest)
         except ValidationError as exc:
-            # Field names and messages only: never the manifest content.
-            why = "; ".join(
-                f"{'.'.join(map(str, e['loc'])) or 'document'}: {e['msg']}"
-                for e in exc.errors(include_input=False)
-            )
             raise LandingConflict(
-                f"{MANIFEST} is unreadable ({why}); refusing to touch it"
+                f"{MANIFEST} is unreadable ({invalid_fields(exc)}); refusing to touch it"
             ) from None
         found = _identity(
             truth.profile,

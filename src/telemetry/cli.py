@@ -88,8 +88,10 @@ def main(argv: list[str] | None = None) -> int:
                 prefix=args.prefix,
                 run_id=args.run_id,
             )
-            with pipeline.single_writer():
-                return pipeline.run(stages)
+            with pipeline.single_writer() as lock_fd:
+                return pipeline.run(
+                    stages, lambda stage: pipeline.run_subprocess(stage, pass_fds=(lock_fd,))
+                )
 
         if args.command == "generate":
             from telemetry.generator import generate_landing
@@ -107,7 +109,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "reconcile":
         from telemetry import reconcile
 
-        truth = reconcile.load_truth(envt)
+        try:
+            truth = reconcile.load_truth(envt)
+        except reconcile.TruthUnavailable as exc:
+            log.error("%s", exc, extra=extra)
+            return 1
         spark = build_spark(envt, "telemetry-reconcile")
         try:
             results = reconcile.reconcile(spark, truth, db_prefix)

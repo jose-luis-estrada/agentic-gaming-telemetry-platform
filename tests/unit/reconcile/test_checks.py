@@ -132,3 +132,31 @@ def test_no_valid_events_fails_the_fractions_instead_of_dividing_by_zero() -> No
     measured = replace(GOOD, valid_events=0, late_events=0, hot_game_events=0)
     names = [r.name for r in failed(checks(measured, TRUTH))]
     assert "late_fraction" in names and "hot_game_share" in names
+
+
+def test_an_outdated_manifest_is_reported_by_field_not_as_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review PR #15 r1: the canonical dev manifest predates late_after_close."""
+    import json
+
+    import telemetry.generator.writer as writer
+    from telemetry.environment import load_environment
+    from telemetry.generator import MANIFEST
+    from telemetry.reconcile import TruthUnavailable, load_truth
+
+    old = json.loads(TRUTH.model_dump_json())
+    del old["late_after_close"]
+
+    class Landing(writer.MemoryWriter):
+        root = "lake/landing"
+
+    landing = Landing()
+    landing.files[MANIFEST] = json.dumps(old).encode()
+    monkeypatch.setattr(writer, "landing_writer", lambda envt: landing)
+    envt = load_environment("local", {"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "b"})
+    with pytest.raises(TruthUnavailable, match="late_after_close"):
+        load_truth(envt)
+    landing.files.clear()
+    with pytest.raises(TruthUnavailable, match=r"no _manifest\.json"):
+        load_truth(envt)
