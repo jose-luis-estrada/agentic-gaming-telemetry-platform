@@ -34,7 +34,7 @@ GOOD = Measured(
     quarantine_purchases=0,
     silver_player_events=5_000_005,
     silver_purchases=350_000,
-    silver_events=5_000_000,
+    valid_events=5_000_000,
     late_events=125_000,
     hot_game_events=1_850_000,
     first_drift_ts=DRIFT,
@@ -108,12 +108,12 @@ def test_a_silver_mismatch_also_breaks_the_gold_split() -> None:
 
 
 # Tolerances (spec section 9): late fraction 2.5% +/- 0.5%, hot game share 0.37 +/- 0.02, both
-# inclusive at the edge. Measured on 100,000 distinct Silver events so the edges are exact.
+# inclusive at the edge. Measured on 100,000 distinct valid events so the edges are exact.
 @pytest.mark.parametrize(
     ("late", "ok"), [(2_000, True), (3_000, True), (1_999, False), (3_001, False)]
 )
 def test_late_fraction_tolerance_edges(late: int, ok: bool) -> None:
-    measured = replace(GOOD, silver_events=100_000, late_events=late, hot_game_events=37_000)
+    measured = replace(GOOD, valid_events=100_000, late_events=late, hot_game_events=37_000)
     result = next(r for r in checks(measured, TRUTH) if r.name == "late_fraction")
     assert result.ok is ok
     assert result.actual == pytest.approx(late / 100_000)
@@ -123,12 +123,12 @@ def test_late_fraction_tolerance_edges(late: int, ok: bool) -> None:
     ("hot", "ok"), [(35_000, True), (39_000, True), (34_999, False), (39_001, False)]
 )
 def test_hot_game_share_tolerance_edges(hot: int, ok: bool) -> None:
-    measured = replace(GOOD, silver_events=100_000, late_events=2_500, hot_game_events=hot)
+    measured = replace(GOOD, valid_events=100_000, late_events=2_500, hot_game_events=hot)
     result = next(r for r in checks(measured, TRUTH) if r.name == "hot_game_share")
     assert result.ok is ok
 
 
-def test_an_empty_silver_fails_the_fractions_instead_of_dividing_by_zero() -> None:
-    measured = replace(GOOD, silver_events=0, late_events=0, hot_game_events=0)
+def test_no_valid_events_fails_the_fractions_instead_of_dividing_by_zero() -> None:
+    measured = replace(GOOD, valid_events=0, late_events=0, hot_game_events=0)
     names = [r.name for r in failed(checks(measured, TRUTH))]
     assert "late_fraction" in names and "hot_game_share" in names

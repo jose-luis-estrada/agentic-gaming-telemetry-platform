@@ -45,7 +45,9 @@ def measure(spark: "SparkSession", db_prefix: str = "") -> Measured:
     silver = f"{db_prefix}silver.silver_player_events"
     gold = f"{db_prefix}gold"
     has_network = "get_json_object(metadata, '$.network_type') is not null"
-    # One row per event_id: copies share event time and game; the first delivery decides lateness.
+    # One row per event_id over valid Bronze rows: Bronze keeps every delivery, while Silver keeps
+    # only the dedup winner, often a later in-window copy (ADR-0005), so Silver cannot tell when
+    # an event was first delivered. Invalid rows (null event_timestamp) are never late or copied.
     events = spark.sql(f"""
         select count(*) as events,
                coalesce(sum(case when first_us - event_us >= {HOUR_US} then 1 else 0 end), 0),
@@ -55,7 +57,9 @@ def measure(spark: "SparkSession", db_prefix: str = "") -> Measured:
                    min(unix_micros(ingestion_timestamp)) as first_us,
                    min(unix_micros(event_timestamp)) as event_us,
                    min(game_id) as game_id
-            from {silver} group by event_id
+            from {bronze}.player_events
+            where event_timestamp is not null
+            group by event_id
         )
     """).collect()[0]
     drift = spark.sql(
@@ -75,7 +79,7 @@ def measure(spark: "SparkSession", db_prefix: str = "") -> Measured:
         quarantine_purchases=_scalar(spark, f"select count(*) from {quarantine}.purchases"),
         silver_player_events=_scalar(spark, f"select count(*) from {silver}"),
         silver_purchases=_scalar(spark, f"select count(*) from {db_prefix}silver.silver_purchases"),
-        silver_events=int(events[0]),
+        valid_events=int(events[0]),
         late_events=int(events[1]),
         hot_game_events=int(events[2]),
         first_drift_ts=None if drift is None else EPOCH + timedelta(microseconds=drift),

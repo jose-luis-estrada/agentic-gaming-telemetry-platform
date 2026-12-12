@@ -219,8 +219,15 @@ def generate_landing(profile: Profile, out: Writer) -> tuple[GroundTruth, bool]:
     if manifest is not None:
         try:
             truth = GroundTruth.model_validate_json(manifest)
-        except ValidationError:
-            raise LandingConflict(f"{MANIFEST} is unreadable; refusing to touch it") from None
+        except ValidationError as exc:
+            # Field names and messages only: never the manifest content.
+            why = "; ".join(
+                f"{'.'.join(map(str, e['loc'])) or 'document'}: {e['msg']}"
+                for e in exc.errors(include_input=False)
+            )
+            raise LandingConflict(
+                f"{MANIFEST} is unreadable ({why}); refusing to touch it"
+            ) from None
         found = _identity(
             truth.profile,
             truth.seed,

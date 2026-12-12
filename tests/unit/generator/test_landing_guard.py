@@ -124,3 +124,15 @@ def test_landing_writer_targets_the_environment_landing() -> None:
     writer = landing_writer(envt)
     assert writer.root == "lake/_it/x/landing"
     assert type(writer.filesystem).__name__ == "S3FileSystem"  # built from the environment
+
+
+def test_an_outdated_manifest_names_the_missing_field(complete: dict[str, bytes]) -> None:
+    """A manifest from before GroundTruth gained late_after_close (the canonical dev landing)."""
+    import json
+
+    old = json.loads(complete[MANIFEST])
+    del old["late_after_close"]
+    out = _Recording({**complete, MANIFEST: json.dumps(old).encode()})
+    with pytest.raises(LandingConflict, match="late_after_close"):
+        generate_landing(_profile(), out)
+    assert (out.writes, out.deletes) == ([], [])
