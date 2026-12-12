@@ -1,0 +1,70 @@
+# 0008. Single writer and stage ordering
+
+- Status: Proposed
+- Date: 2026-12-12
+
+## Context
+OSS Delta on s3a uses `S3SingleDriverLogStore`, which is safe only when one Spark driver (JVM)
+writes at a time across the whole lake, not per table (spec section 6). The embedded Derby
+metastore also allows a single process. Ingest, the quality gate, `dbt build` and reconcile
+each start their own JVM, so stages must run strictly in sequence. Earlier ADRs depend on that
+and left the enforcement to plan Task 8:
+- [ADR-0004](0004-bronze-idempotency.md) and [ADR-0007](0007-bronze-clock-guard.md): concurrent
+  ingests of one source could append the same file twice or defeat the clock guard;
+- [ADR-0005](0005-silver-dedup.md): dbt must run after the gate, because a row quarantined
+  after it reached Silver is never removed.
+
+The Lead approved the approach on 2026-12-12 (decisions D2 and D3): enforce the order and the
+single writer in the orchestrator, test them, and add no extra full Bronze scan.
+
+## Decision
+- `python -m telemetry.cli pipeline --profile P` (`make pipeline`) is the one supported way to
+  run the pipeline. `telemetry.pipeline.plan` fixes the order: generate → ingest
+  (player_events, purchases) → gate (player_events, purchases) → `dbt build` →
+  `dbt docs generate` → reconcile. Each stage is its own process; the run stops at the first
+  non-zero exit code and returns it, so dbt never runs after a failed gate.
+- The run holds an exclusive, non-blocking `fcntl.flock` on `/metastore/pipeline.lock` for its
+  whole duration. A second `pipeline` run fails at once with `WriterBusy` ("another pipeline run
+  holds /metastore/pipeline.lock") and exit code 1, before any stage starts. The kernel
+  releases the lock when the holder exits or is killed, so there is never a stale lock to clear.
+- The embedded Derby metastore is a second, cruder guard: it refuses a second Hive-enabled
+  JVM on the same `metastore_db` (assumed, not tested here).
+- No runtime "every Bronze row is gated" precondition before dbt: it would cost another Spark
+  start and a full Bronze scan (Lead D3).
+
+## Alternatives
+- **Ordering through `make` only** (the spec's minimum): no protection against two concurrent
+  `make pipeline` runs, and the order would live in a Makefile, where it cannot be unit-tested.
+- **A lock file created and deleted by the run** (`O_EXCL`): a killed run leaves a stale lock
+  that someone must delete by hand. `flock` is released by the kernel.
+- **A lock on the host** (`flock(1)` around `docker compose exec`): macOS ships no `flock`, and
+  the lock would not cover runs started inside the container.
+- **A runtime precondition that the gate is complete:** rejected above (Lead D3).
+- **Delta conditional writes / a multi-writer LogStore:** an M5 question (spec section 6).
+
+## Consequences
+- Two `make pipeline` runs can no longer interleave writes.
+- **Limitations (documented, accepted):**
+  - Stages run by hand (`make shell`, then `python -m telemetry.cli ingest|gate|reconcile` or
+    `dbt build`) do not take the lock. Whoever runs them owns the ordering.
+  - The lock is local: it serializes runs inside one pipeline container, through a file on its
+    `/metastore` volume. It does nothing for another container, another host, CI or a cloud
+    run. Airflow takes over in M2 (max one active run plus a pool, spec section 6).
+  - `make test-integration` and `make test-e2e` do not take it either; run them one at a time
+    (they already share the single-process Derby metastore).
+  - The lock is advisory: any process that ignores it is not stopped by it.
+- Recovery after a run killed mid-write is a rerun of `make pipeline`: the lock is gone, the
+  landing guard resumes an interrupted generation, and every stage is idempotent
+  (ADR-0004, ADR-0005, ADR-0006). The live drill is Lead checkpoint 3.
+
+## Verification
+- Unit (`tests/unit/test_pipeline.py`): stage order; both gates before `dbt build`; a failing
+  stage stops the run with its exit code and nothing after it runs; the lock refuses a second
+  holder in the same process and in another process, and is free again after the holder is
+  killed with SIGKILL.
+- Unit (`tests/unit/test_cli.py`): `pipeline` runs the planned stages inside the lock; a busy
+  lock exits 1 without running a stage.
+- End to end (`tests/e2e/test_pipeline_tiny.py`, inside the container): while a tiny pipeline
+  holds the lock, a second `pipeline` run exits 1 naming `/metastore/pipeline.lock`; the first
+  run then completes, logs the eight stages in order and passes all 14 reconcile checks; a
+  full rerun changes no layer count. Passed on 2026-12-12 (`make test-e2e`: 2 passed, 310 s).
