@@ -26,7 +26,11 @@ def test_ingest_and_gate_take_a_source_and_a_run_id(command: str) -> None:
         ["generate", "--profile", "huge"],
         ["ingest", "--source", "refunds"],
         ["ingest"],
-        ["reconcile"],
+        ["pipeline"],
+        ["pipeline", "--profile", "huge"],
+        ["--prefix", "Bad-1", "reconcile"],
+        ["--prefix", "", "reconcile"],
+        ["--prefix", "../x", "reconcile"],
     ],
 )
 def test_invalid_arguments_exit(argv: list[str]) -> None:
@@ -62,3 +66,115 @@ def test_storage_is_checked_before_any_spark_session(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(environment, "build_spark", no_spark)
     with pytest.raises(StorageUnavailable, match="bucket missing"):
         main(["ingest", "--source", "player_events"])
+
+
+CREDS = {"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "b"}
+
+
+def test_reconcile_and_pipeline_parse() -> None:
+    assert parse_args(["reconcile"]).command == "reconcile"
+    args = parse_args(["--prefix", "e2e_ab12", "pipeline", "--profile", "tiny"])
+    assert (args.command, args.profile, args.prefix) == ("pipeline", "tiny", "e2e_ab12")
+    assert len(args.run_id) == 32
+    assert parse_args(["reconcile"]).prefix is None
+
+
+def test_a_prefix_moves_the_lake_and_the_databases() -> None:
+    """Lead D5: a prefixed run never reaches the canonical landing or tables."""
+    from telemetry.cli import isolate
+    from telemetry.environment import load_environment
+
+    envt = load_environment("local", CREDS)
+    assert isolate(envt, None) == (envt, "")
+    moved, db_prefix = isolate(envt, "e2e_ab12")
+    assert (moved.lake_uri, db_prefix) == ("s3a://lake/_it/e2e_ab12", "e2e_ab12_")
+    assert moved.bucket == envt.bucket
+
+
+def _no_storage_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    import telemetry.environment as environment
+
+    for key, value in CREDS.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(environment, "check_storage", lambda _: None)
+
+
+def test_pipeline_runs_the_planned_stages_under_the_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contextlib import contextmanager
+
+    import telemetry.pipeline as pipeline
+    from telemetry.cli import main
+
+    _no_storage_check(monkeypatch)
+    events: list[str] = []
+
+    @contextmanager
+    def lock():  # type: ignore[no-untyped-def]
+        events.append("locked")
+        yield
+        events.append("released")
+
+    def run(stages: list[pipeline.Stage]) -> int:
+        events.append(f"{len(stages)} stages, last {stages[-1].name}")
+        return 4
+
+    monkeypatch.setattr(pipeline, "single_writer", lock)
+    monkeypatch.setattr(pipeline, "run", run)
+    assert main(["pipeline", "--profile", "tiny"]) == 4
+    assert events == ["locked", "8 stages, last reconcile", "released"]
+
+
+def test_a_busy_writer_fails_without_running_a_stage(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contextlib import contextmanager
+
+    import telemetry.pipeline as pipeline
+    from telemetry.cli import main
+
+    _no_storage_check(monkeypatch)
+
+    @contextmanager
+    def busy():  # type: ignore[no-untyped-def]
+        raise pipeline.WriterBusy("another pipeline run holds /metastore/pipeline.lock")
+        yield
+
+    def run(_: object) -> int:
+        raise AssertionError("no stage may run while another writer holds the lock")
+
+    monkeypatch.setattr(pipeline, "single_writer", busy)
+    monkeypatch.setattr(pipeline, "run", run)
+    assert main(["pipeline", "--profile", "tiny"]) == 1
+
+
+@pytest.mark.parametrize(("ok", "code"), [(True, 0), (False, 1)])
+def test_reconcile_logs_every_check_and_fails_on_any_mismatch(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], ok: bool, code: int
+) -> None:
+    import json
+
+    import telemetry.environment as environment
+    import telemetry.reconcile as reconcile
+    from telemetry.cli import main
+    from telemetry.reconcile.checks import CheckResult
+
+    _no_storage_check(monkeypatch)
+    seen: dict[str, object] = {}
+
+    class FakeSpark:
+        def stop(self) -> None:
+            seen["stopped"] = True
+
+    monkeypatch.setattr(environment, "build_spark", lambda *_: FakeSpark())
+    monkeypatch.setattr(
+        reconcile, "load_truth", lambda envt: seen.setdefault("lake", envt.lake_uri)
+    )
+
+    def fake(spark: object, truth: object, db_prefix: str) -> list[CheckResult]:
+        seen["db_prefix"] = db_prefix
+        return [CheckResult("a", 1, 1, True), CheckResult("b", 2, 2 if ok else 3, ok)]
+
+    monkeypatch.setattr(reconcile, "reconcile", fake)
+    assert main(["--prefix", "e2e_x", "reconcile"]) == code
+    lines = [json.loads(x) for x in capsys.readouterr().err.splitlines()]
+    checks = [x for x in lines if x.get("name") in ("a", "b")]
+    assert [(x["name"], x["ok"]) for x in checks] == [("a", True), ("b", ok)]
+    assert seen == {"lake": "s3a://lake/_it/e2e_x", "db_prefix": "e2e_x_", "stopped": True}
