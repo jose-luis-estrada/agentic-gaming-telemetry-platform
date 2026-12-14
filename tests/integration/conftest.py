@@ -22,7 +22,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 def spark() -> Iterator[SparkSession]:
     # No Hive support here: the embedded Derby metastore is single-process, and the Hive and
     # dbt tests use it from their own subprocesses. Config comes from SPARK_CONF_DIR.
-    session = SparkSession.builder.appName("integration-tests").getOrCreate()
+    # A 1 GiB heap: this JVM lives for the whole run (stop() keeps it), next to each dbt
+    # subprocess's own JVM, in one 6 GiB container (PR #15: two default heaps were OOM-killed).
+    session = (
+        SparkSession.builder.appName("integration-tests")
+        .config("spark.driver.memory", "1g")
+        .getOrCreate()
+    )
     yield session
     session.stop()
 
