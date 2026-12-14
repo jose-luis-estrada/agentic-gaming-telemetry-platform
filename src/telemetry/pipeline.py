@@ -84,14 +84,12 @@ def single_writer(lock: Path = LOCK) -> Iterator[int]:
 
     flock belongs to the open file, shared by every process the fd is passed to: the kernel
     releases it when the run and every stage holding the fd have exited, so a killed run
-    leaves no stale lock, and an orphaned stage keeps it until it stops writing.
+    leaves no stale lock, and an orphaned stage keeps it until it stops writing. No explicit
+    unlock: LOCK_UN would release it for those stages too; closing drops only this reference.
     """
     with lock.open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise WriterBusy(f"another pipeline run holds {lock}; wait for it to finish") from None
-        try:
-            yield handle.fileno()
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+        yield handle.fileno()

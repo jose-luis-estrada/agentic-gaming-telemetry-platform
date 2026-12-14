@@ -186,3 +186,21 @@ def test_a_running_stage_keeps_the_lock_after_the_pipeline_is_killed(tmp_path: P
         except WriterBusy:
             time.sleep(0.05)
     raise AssertionError("lock still held after the stage exited")
+
+
+def test_leaving_the_lock_block_keeps_it_for_a_stage_still_holding_the_fd(tmp_path: Path) -> None:
+    """Review PR #15 r2 (minor): an explicit unlock on the way out would release the lock for
+    every process sharing it, admitting a second writer while a stage still writes."""
+    lock = tmp_path / "pipeline.lock"
+    with single_writer(lock) as fd:
+        stage = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(120)"], pass_fds=(fd,)
+        )
+    try:
+        with pytest.raises(WriterBusy), single_writer(lock):
+            pass
+    finally:
+        stage.kill()
+        stage.wait()
+    with single_writer(lock):
+        pass
