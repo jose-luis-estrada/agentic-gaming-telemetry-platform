@@ -111,3 +111,5 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-08 | #13 | 3 (final, scoped to the docs commit) | sonnet | 29,314 | 13 | 31 s | Ready | 0/0/2 | 0 | f46bd38 |
 | 2026-12-09 | Checkpoint 2, pre-PR (Lead-requested; uncommitted working tree on `feat/game-health-daily`) | 1 | sonnet | 26,386 | 9 | 32 s | With fixes | 1/3/4 | 0 | working tree on 9f6595d |
 | 2026-12-09 | #14 | 1 | sonnet | 33,508 | 11 | 45 s | Ready to merge | 0/0/4 | 0 | dff0034 |
+| 2026-12-12 | #15 | 1 | sonnet | 61,604 | 7 | 58 s | With fixes | 0/1/5 | 0 | 1c05fe2 |
+| 2026-12-12 | #15 | 2 (scoped to fixes) | sonnet | 28,061 | 6 | 33 s | Ready to merge | 0/0/3 | 0 | c6eb42f |

@@ -1,6 +1,6 @@
 # 0008. Single writer and stage ordering
 
-- Status: Proposed
+- Status: Accepted (Lead, 2026-12-13)
 - Date: 2026-12-12
 
 ## Context
@@ -29,9 +29,19 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   descriptor is passed to every stage process (`pass_fds`), and a `flock` belongs to the open
   file shared by all of them: the kernel releases it only when the orchestrator and every stage
   holding it have exited. A killed run therefore leaves no stale lock, and killing only the
-  orchestrator cannot admit a second writer while an orphaned stage still writes.
+  orchestrator cannot admit a second writer while an orphaned stage still writes. The run never
+  unlocks explicitly (`LOCK_UN` would release the lock for those stages too); leaving the block
+  only closes the orchestrator's own descriptor.
 - The embedded Derby metastore is a second, cruder guard: it refuses a second Hive-enabled
   JVM on the same `metastore_db` (assumed, not tested here).
+- **Memory budget:** stages run one at a time, so one stage JVM has the 6 GiB pipeline container
+  (`compose.yaml`) to itself: `spark.driver.memory 3g` and `-XX:MaxDirectMemorySize=1g` in
+  `docker/spark-defaults.conf`. This replaces the 4g of [ADR-0003](0003-pipeline-image.md): with
+  it, the first `dbt build` of a fresh dev run was OOM-killed by the container (Lead decision,
+  2026-12-13). The integration suite's long-lived Spark session uses a 1 GiB heap, because each
+  dbt test starts a second JVM next to it and `SparkSession.stop()` does not end the JVM.
+  SeaweedFS keeps its 1 GiB limit with a Go soft limit (`GOMEMLIMIT: 700MiB` in `compose.yaml`):
+  without it, a fresh dev `dbt build` got SeaweedFS OOM-killed (2026-12-13).
 - No runtime "every Bronze row is gated" precondition before dbt: it would cost another Spark
   start and a full Bronze scan (Lead D3).
 
@@ -76,3 +86,11 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   holds the lock, a second `pipeline` run exits 1 naming `/metastore/pipeline.lock`; the first
   run then completes, logs the eight stages in order and passes all 14 reconcile checks; a
   full rerun changes no layer count. Passed on 2026-12-12 (`make test-e2e`: 2 passed, 310 s).
+- Memory (2026-12-13, at the settings above):
+  - `make test-integration`: 20 passed in one run (1,086 s); pipeline container peak
+    anonymous memory 4.80 GiB. `make test-e2e`: 2 passed (307 s).
+  - Fresh dev run (`make pipeline PROFILE=dev PREFIX=devfresh_20261213b`): rc 0 in 535 s
+    (`dbt build` 152.5 s), 14/14 checks, pipeline peak 4.15 GiB anonymous.
+  - Full rerun: rc 0 in 240 s; landing skipped, no new files, check values identical.
+  - Neither container was OOM-killed. SeaweedFS idles near its soft limit (~677 MiB
+    anonymous), so its headroom is the smallest in the stack.
