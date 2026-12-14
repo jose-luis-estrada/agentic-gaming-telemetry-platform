@@ -1,6 +1,6 @@
 # 0003. Pipeline image and locked dependencies
 
-- Status: Accepted (Lead, 2026-12-07)
+- Status: Accepted (Lead, 2026-12-07); the driver memory is superseded by [0008](0008-single-writer.md)
 - Date: 2026-12-03
 
 ## Context

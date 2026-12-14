@@ -142,13 +142,18 @@ def pu(purchase_id: str, day: int, price: float) -> dict[str, object]:
 
 
 def ev(
-    event_id: str, day: int, late: timedelta, event_type: str, player: str = "pl1"
+    event_id: str,
+    day: int,
+    late: timedelta,
+    event_type: str,
+    player: str = "pl1",
+    game: int = 1,
 ) -> dict[str, object]:
     ts = T0 + timedelta(days=day)
     return {
         "event_id": event_id,
         "player_id": player,
-        "game_id": 1,
+        "game_id": game,
         "event_type": event_type,
         "event_timestamp": ts,
         "ingestion_timestamp": ts + late,
@@ -211,7 +216,7 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
     ]
 
     # A late event for 2026-01-02 arrives (60h late) with an on-time event of another player,
-    # and a purchase for 2026-01-01.
+    # an on-time event of a second game, and a purchase for 2026-01-01.
     _write(s3, f"{purchases}/event_date=2026-01-01/q.parquet", "purchases", [pu("pu2", 0, 1.25)])
     _write(
         s3,
@@ -220,19 +225,22 @@ def test_a_late_event_rewrites_only_its_own_partition(tmp_path: Path) -> None:
         [
             ev("e1d", 1, 60 * H, "session_end"),
             ev("e1e", 1, 1 * H, "session_start", player="pl2"),
+            ev("e1f", 1, 1 * H, "level_up", game=2),
         ],
     )
     second = _build(cfg, tmp_path)
     assert second["gold:player_daily"]["sample"] == [
         ["2026-01-01", "pl1", 2],
-        ["2026-01-02", "pl1", 2],
+        ["2026-01-02", "pl1", 3],
         ["2026-01-02", "pl2", 1],
         ["2026-01-03", "pl1", 2],
     ]
     # 2026-01-02: e1e (pl2, on time) counts; e1d (60h late) does not. Ratios 3/2 and 1/2.
+    # e1f (game 2) gets its own row: the grain is (event_date, game_id).
     assert second["gold:game_health_daily"]["sample"] == [
         ["2026-01-01", 1, 2, 1, 1, 0, 1, 0, 0, 2.0, 1.0, 1.0],
         ["2026-01-02", 1, 3, 2, 1, 0, 0, 1, 1, 1.5, 0.5, 0.0],
+        ["2026-01-02", 2, 1, 1, 0, 0, 0, 0, 1, 1.0, 0.0, 0.0],
         ["2026-01-03", 1, 2, 1, 0, 1, 0, 0, 1, 2.0, 0.0, 0.0],
     ]
     assert ["2026-01-02", "e1d", 0] in second["gold:late_after_close"]["sample"]

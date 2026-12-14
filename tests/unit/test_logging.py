@@ -55,3 +55,13 @@ def test_reconfiguring_does_not_duplicate_lines(capsys: pytest.CaptureFixture[st
 def test_unknown_level_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown log level 'LOUD'"):
         configure_logging("LOUD")
+
+
+def test_structured_fields_are_merged_into_the_line(capsys: pytest.CaptureFixture[str]) -> None:
+    """Reconcile and the pipeline log machine-readable results (plan Task 8)."""
+    configure_logging("INFO")
+    fields = {"name": "bronze_player_events", "expected": 5, "actual": 5, "ok": True}
+    logging.getLogger("x").info("check", extra={"stage": "reconcile", "fields": fields})
+    [line] = _lines(capsys.readouterr().err)
+    assert {k: line[k] for k in fields} == fields
+    assert line["stage"] == "reconcile" and "fields" not in line

@@ -4,6 +4,10 @@ generate() writes parquet files to `<source>/event_date=YYYY-MM-DD/p<producer>-<
 (one file per event_date, producer and ingestion flush), then `_manifest.json` (the ground
 truth) LAST: a landing without the manifest is incomplete. Each (day, producer) chunk has its
 own random stream, so output depends only on the profile, never on timing or order.
+
+generate_landing() is the pipeline entry point (Lead D1): it writes `_generating.json` (which
+profile is being written) FIRST, skips a complete landing of the same profile, resumes an
+interrupted one, and refuses anything else without writing or deleting a byte.
 """
 
 from collections.abc import Iterator
@@ -14,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from telemetry.contracts import SourceContract, load_contract
 from telemetry.generator.events import US, Chunk, generate_events
@@ -22,9 +26,20 @@ from telemetry.generator.profiles import Profile
 from telemetry.generator.purchases import generate_purchases
 from telemetry.generator.writer import Writer
 
-__all__ = ["MANIFEST", "Chunk", "GroundTruth", "generate", "plan_chunks"]
+__all__ = [
+    "MANIFEST",
+    "MARKER",
+    "Chunk",
+    "GroundTruth",
+    "LandingConflict",
+    "generate",
+    "generate_landing",
+    "invalid_fields",
+    "plan_chunks",
+]
 
 MANIFEST = "_manifest.json"
+MARKER = "_generating.json"  # written before any data file: names the profile being written
 SOURCES = Path(__file__).resolve().parents[3] / "config" / "sources"
 ARROW_TYPES = {
     "string": pa.string(),
@@ -173,3 +188,70 @@ def generate(profile: Profile, out: Writer, sources: Path = SOURCES) -> GroundTr
     )
     out.write(MANIFEST, truth.model_dump_json(indent=2).encode())
     return truth
+
+
+def invalid_fields(exc: ValidationError) -> str:
+    """Field names and messages only: never the manifest content."""
+    return "; ".join(
+        f"{'.'.join(map(str, e['loc'])) or 'document'}: {e['msg']}"
+        for e in exc.errors(include_input=False)
+    )
+
+
+class LandingConflict(RuntimeError):
+    """The landing holds something other than this profile's data; nothing was changed."""
+
+
+def _identity(name: str, seed: int, landed: int, distinct: int, purchases: int) -> str:
+    counts = f"{landed} landed, {distinct} distinct, {purchases} purchases"
+    return f"profile {name!r} seed {seed} ({counts})"
+
+
+def _profile_identity(profile: Profile) -> str:
+    purchases = profile.days * profile.purchases_per_day
+    return _identity(
+        profile.name, profile.seed, profile.landed_rows, profile.distinct_events, purchases
+    )
+
+
+def generate_landing(profile: Profile, out: Writer) -> tuple[GroundTruth, bool]:
+    """Generate the landing once; returns (truth, generated). Never overwrites another landing.
+
+    - complete landing (manifest) of the same profile: skipped, nothing written;
+    - complete landing of another profile, or an unreadable manifest: LandingConflict;
+    - no manifest, marker of the same profile (an interrupted run): resumed. The output is
+      deterministic, so rewritten paths get identical bytes;
+    - no manifest and a marker of another profile, or files without a marker: LandingConflict.
+    """
+    wanted = _profile_identity(profile)
+    manifest = out.read(MANIFEST)
+    if manifest is not None:
+        try:
+            truth = GroundTruth.model_validate_json(manifest)
+        except ValidationError as exc:
+            raise LandingConflict(
+                f"{MANIFEST} is unreadable ({invalid_fields(exc)}); refusing to touch it"
+            ) from None
+        found = _identity(
+            truth.profile,
+            truth.seed,
+            truth.landed_rows,
+            truth.distinct_events,
+            truth.purchases_rows,
+        )
+        if found != wanted:
+            raise LandingConflict(
+                f"landing holds {found}, not {wanted}: reset the lake or use another --prefix"
+            )
+        return truth, False
+    marker = out.read(MARKER)
+    if marker is None and not out.is_empty():
+        raise LandingConflict(
+            f"landing has files but no manifest and no {MARKER}: inspect it before generating"
+        )
+    if marker is not None and marker.decode() != wanted:
+        raise LandingConflict(
+            f"landing holds an interrupted generation of {marker.decode()}, not {wanted}"
+        )
+    out.write(MARKER, wanted.encode())
+    return generate(profile, out), True

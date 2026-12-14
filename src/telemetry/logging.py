@@ -1,6 +1,7 @@
 """Structured logging: stdlib logging with one JSON object per line (spec section 6).
 
 Pass `extra={"stage": ..., "run_id": ...}` on log calls; both are null when absent.
+`extra={"fields": {...}}` adds machine-readable keys to the line (never overriding the above).
 """
 
 import json
@@ -20,6 +21,9 @@ class JsonFormatter(logging.Formatter):
             "run_id": getattr(record, "run_id", None),
             "message": record.getMessage(),
         }
+        fields = getattr(record, "fields", None)  # extra={"fields": {...}}: machine-readable
+        if isinstance(fields, dict):
+            out.update({k: v for k, v in fields.items() if k not in out})
         if record.exc_info:
             out["exc"] = self.formatException(record.exc_info)
         return json.dumps(out, default=str)

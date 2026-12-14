@@ -72,8 +72,10 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   and `within_horizon`, so it follows the same partition contract. `assert_game_health_event_totals`
   checks that its daily `events` equal `player_daily`'s.
 - **Deferred data quality concern:** `player_id` and `game_id` are nullable in the
-  `player_events` contract and no row rule quarantines a NULL. Such a row would form a NULL
-  group in `player_daily` or `game_health_daily` and fail that model's `not_null` test, so the
+  `player_events` contract and no row rule quarantines a NULL. A NULL `player_id` forms a NULL
+  group only in `player_daily` and fails its `not_null` test; `game_health_daily` would not fail
+  but would undercount `active_players`, because `count(distinct player_id)` skips NULL. A NULL
+  `game_id` forms a NULL group in `game_health_daily` and fails its `not_null` test. Either way the
   build fails loudly instead of being silently wrong. The generator produces no NULLs. Contracts
   and ingestion are unchanged in M1; a quarantine rule or a decision on NULL keys is deferred.
 
