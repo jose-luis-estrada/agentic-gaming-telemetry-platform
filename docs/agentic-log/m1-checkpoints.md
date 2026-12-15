@@ -4,7 +4,8 @@
   remaining checkpoints to "Claude-executed, Lead-reviewed" (fast M1 closeout; M2 deferred). Claude Code ran
   the drills, diagnosed the failures and wrote this record. The Lead did not perform the troubleshooting.
   Checkpoint 2 (`game_health_daily`) was done by the Lead (PR #14).
-- **When and where:** 2026-12-14 local time (container clock in UTC: 2026-12-15 06:04 to 06:59), `main` = `59fcd8e`, local
+- **When and where:** 2026-12-14 local time (container clock in UTC: 2026-12-15 06:04 to 06:59),
+  `main` = `59fcd8e`, local
   Compose stack on the arm64 Mac, pipeline image built from `main`.
 - **Data:** `tiny` profile or handcrafted rows only, each drill under its own prefix (`cp1_20261214`,
   `cp3k1_20261214`, `cp3k2_20261214`, `cp3s_20261214`). Nothing was deleted; the prefixes are kept until the
@@ -60,7 +61,8 @@ built from `config/environments/local.yaml` and the credential variables. It nev
 test covers wrong credentials (caught in under 60 s), not Spark-side settings. Review Focus 5 lists
 SeaweedFS not ready, a missing bucket and wrong credentials; a Spark-side setting is outside that list, but
 this fault produced the failure mode Focus 5 rules out for those causes: a hang of 800.6 s (about 13 minutes)
-followed by a Java stack trace only. An analogous gap, not a violation of Focus 5 as written. Not fixed here (no code changes in this
+followed by a Java stack trace only. An analogous gap, not a violation of Focus 5 as written.
+Not fixed here (no code changes in this
 PR); options are in "Decisions for the Lead".
 
 ### Recovery (verified)
@@ -102,12 +104,13 @@ read S3 every 0.2 s and fired as soon as a table directory held data files but n
 
 | Drill | Killed when | State after the kill | Rerun | Result |
 |---|---|---|---|---|
-| **K1** ingest | first Bronze write of `player_events`: 12 data files seen by the watcher, 0 commits | Bronze database exists with **no table**; 13 objects at the table location in the post-kill snapshot (one more file landed between the watcher's read and the SIGKILL); lock free | rc 0, 148 s; 999 files / 50,500 rows ingested once; dbt PASS=43; reconcile 14/14 | Bronze 50,500 = 50,500 unique row keys, one commit (`0:CREATE TABLE AS SELECT`); all counts equal the reference |
+| **K1** ingest | first Bronze write of `player_events`: 12 data files seen by the watcher, 0 commits | Bronze database exists with **no table**; 13 objects at the table location in the post-kill snapshot (presumably one more file landed between the watcher's read and the SIGKILL; assumed); lock free | rc 0, 148 s; 999 files / 50,500 rows ingested once; dbt PASS=43; reconcile 14/14 | Bronze 50,500 = 50,500 unique row keys, one commit (`0:CREATE TABLE AS SELECT`); all counts equal the reference |
 | **K2** `dbt build` | model 1 of 43, `silver_player_events` first write: 5 data files, 0 commits | Bronze (v0) and quarantine (v1) committed; Silver no table | rc 0, 137 s; dbt PASS=43; reconcile 14/14 | Bronze still v0 and quarantine still v1 (rerun added no commit); Silver 49,992 = 49,992 unique identities |
 | **K3** orchestrator only | `dbt build` of a rerun on the K2 prefix | dbt stage orphaned, still holding the inherited lock | second run while the orphan lived: **rc 1, `another pipeline run holds /metastore/pipeline.lock`**; orphan exited 35 s later; third run rc 0, 14/14 | ADR-0008 behaviour live; after the K2 rerun and all K3 runs, no table gained a commit (run order, including one aborted K3 attempt, in `k3_run_order.txt`) |
 
 - The killed writes leave **unreferenced data files**: K1 13 and K2 5 `.parquet` files at the table location
-  that the committed table's `inputFiles()` does not list (`orphans.txt`). Readers never see them because the Delta log does not reference them. `VACUUM` would
+  that the committed table's `inputFiles()` does not list (`orphans.txt`, re-collected after the drills against
+  the final tables). Readers never see them because the Delta log does not reference them. `VACUUM` would
   remove them; not run.
 - The kill-before-commit case left no metastore entry and no Delta log, and Delta created the table over the
   orphan files without error.
