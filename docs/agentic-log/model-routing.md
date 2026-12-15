@@ -113,3 +113,4 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-09 | #14 | 1 | sonnet | 33,508 | 11 | 45 s | Ready to merge | 0/0/4 | 0 | dff0034 |
 | 2026-12-12 | #15 | 1 | sonnet | 61,604 | 7 | 58 s | With fixes | 0/1/5 | 0 | 1c05fe2 |
 | 2026-12-12 | #15 | 2 (scoped to fixes) | sonnet | 28,061 | 6 | 33 s | Ready to merge | 0/0/3 | 0 | c6eb42f |
+| 2026-12-13 | #15 | 3 (scoped to commits after r2; final) | sonnet | 31,015 | 10 | 45 s | With fixes | 0/0/4 | 0 | 2d5a451 |
