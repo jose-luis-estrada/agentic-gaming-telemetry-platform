@@ -26,3 +26,66 @@ jobs:
       - run: uv sync --frozen
       - run: uv lock --check
       - run: make check
+
+  # The same Dockerfile and Compose stack as on the Mac, built here on amd64 (spec: same Dockerfile,
+  # built per arch). Credentials come from the dummy .env.example through the Makefile's ENV_FILE
+  # fallback (decision D1); CI never creates .env.
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # the checkout is bind-mounted into a root container
+      - name: Build and start the stack
+        run: make up
+      - name: Record image architecture and disk
+        run: |
+          docker image inspect telemetry-pipeline:dev --format '{{.Os}}/{{.Architecture}} {{.Size}} bytes'
+          df -h /
+      # Includes the ADR-0002 stack checks (test_stack_smoke, dbt incremental compatibility) on amd64.
+      - name: Integration tests
+        timeout-minutes: 45  # 22 min measured; a step timeout still runs the diagnostics
+        run: make test-integration
+      - name: Tiny end-to-end pipeline and reconcile
+        timeout-minutes: 15  # 6 min measured
+        run: make test-e2e
+      - name: Container state and logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          for c in telemetry-pipeline-1 telemetry-seaweedfs-1; do
+            docker inspect "$c" --format '{{.Name}} OOMKilled={{.State.OOMKilled}} exit={{.State.ExitCode}}' || true
+            docker logs --tail 200 "$c" || true
+          done
+      - name: Stop the stack
+        if: always()
+        run: make down
+
+  # dbt build and all dbt tests on the tiny profile, through the one supported entry point
+  # (generate, ingest, gate, dbt build, dbt docs generate, reconcile; ADR-0008).
+  dbt:
+    name: dbt
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # the checkout is bind-mounted into a root container
+      - name: Build and start the stack
+        run: make up
+      - name: Tiny pipeline with dbt build and tests
+        timeout-minutes: 15  # 4.3 min measured
+        run: make pipeline PROFILE=tiny
+      - name: Container state and logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          for c in telemetry-pipeline-1 telemetry-seaweedfs-1; do
+            docker inspect "$c" --format '{{.Name}} OOMKilled={{.State.OOMKilled}} exit={{.State.ExitCode}}' || true
+            docker logs --tail 200 "$c" || true
+          done
+      - name: Stop the stack
+        if: always()
+        run: make down
