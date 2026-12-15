@@ -1,6 +1,8 @@
 # M1 Lead checkpoints 1 and 3: Claude-executed evidence
 
-- **Status: Claude-executed, Lead review pending.** On 2026-12-14 the Lead changed the approach for the
+- **Status: Claude-executed, Lead-reviewed; accepted by the Lead on 2026-12-14** after review of this record
+  (PR #16). Lead decisions on that date are under "Lead decisions (2026-12-14)" at the end.
+- **Approach:** on 2026-12-14 the Lead changed the approach for the
   remaining checkpoints to "Claude-executed, Lead-reviewed" (fast M1 closeout; M2 deferred). Claude Code ran
   the drills, diagnosed the failures and wrote this record. The Lead did not perform the troubleshooting.
   Checkpoint 2 (`game_health_daily`) was done by the Lead (PR #14).
@@ -174,3 +176,19 @@ Per date (Silver / `sum(player_daily.events)` / `late_after_close` / `sum(game_h
 4. **CLAUDE.md** still lists checkpoints 1 and 3 as "never done by the agent". This change of approach is
    recorded here; whether to reword CLAUDE.md is your call.
 5. **Cleanup** of the four drill prefixes (lake `_it/<prefix>/` and `<prefix>_*.db`), when you want it.
+
+## Lead decisions (2026-12-14)
+After reviewing this record (PR #16, merged as `3049d2f`), the Lead decided:
+1. **Checkpoints 1 and 3 accepted** as Claude-executed, Lead-reviewed. The Lead did not execute the
+   troubleshooting. Recorded as an M1-closeout-only exception in `CLAUDE.md`.
+2. **F1 is a known limitation of v0.1.0:** a fault in the Spark-side s3a settings is not caught by the
+   storage preflight and can hang a stage for minutes before a Java stack trace. Retry tuning and a
+   Spark-specific preflight are deferred until after M1.
+3. **ADRs updated** with the verified outcomes, tested and untested cases kept apart: ADR-0004, ADR-0006
+   (including the prefix-safe recovery command) and ADR-0008, as dated, Lead-directed notes next to the
+   original text (ADR-0001: the decisions themselves are unchanged).
+4. **Drill prefixes cleaned up** (done 2026-12-14, exact names): the 16 metastore databases
+   `cp1_20261214_*`, `cp3k1_20261214_*`, `cp3k2_20261214_*`, `cp3s_20261214_*` (bronze, quarantine, silver,
+   gold) dropped, and their 20 lake paths (`lake/_it/<prefix>/`, `lake/warehouse/<prefix>_<layer>.db/`,
+   including the empty directory entries SeaweedFS keeps) deleted. Canonical data and `devfresh_20261213`
+   are unchanged (snapshots before and after identical); no other dataset was touched.

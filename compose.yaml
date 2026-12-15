@@ -10,8 +10,9 @@ services:
     environment:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set in .env or .env.example}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set in .env or .env.example}
-      # Go soft limit under mem_limit: the GC works harder before the kernel kills weed (a fresh
-      # dev dbt build OOM-killed it at the 1g limit, PR #15).
+      # Go soft limit under mem_limit: the GC works harder near it, which makes a kernel OOM kill of
+      # weed less likely (a fresh dev dbt build OOM-killed it at the 1g limit, PR #15; with the limit,
+      # one fresh dev run and one rerun passed). Not a guarantee.
       GOMEMLIMIT: 700MiB
     volumes: [seaweed:/data]
     mem_limit: 1g

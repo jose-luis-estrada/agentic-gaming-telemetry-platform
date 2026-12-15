@@ -1,6 +1,7 @@
 # 0008. Single writer and stage ordering
 
-- Status: Accepted (Lead, 2026-12-13)
+- Status: Accepted (Lead, 2026-12-13). Recovery verified in Lead checkpoint 3 (Claude-executed,
+  Lead-reviewed; Lead-directed update, 2026-12-14).
 - Date: 2026-12-12
 
 ## Context
@@ -41,7 +42,8 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   2026-12-13). The integration suite's long-lived Spark session uses a 1 GiB heap, because each
   dbt test starts a second JVM next to it and `SparkSession.stop()` does not end the JVM.
   SeaweedFS keeps its 1 GiB limit with a Go soft limit (`GOMEMLIMIT: 700MiB` in `compose.yaml`):
-  without it, a fresh dev `dbt build` got SeaweedFS OOM-killed (2026-12-13).
+  without it, a fresh dev `dbt build` got SeaweedFS OOM-killed (2026-12-13). The soft limit makes
+  that kill less likely; it was verified on one fresh dev run and one rerun, not guaranteed.
 - No runtime "every Bronze row is gated" precondition before dbt: it would cost another Spark
   start and a full Bronze scan (Lead D3).
 
@@ -73,6 +75,11 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   running (a rerun before then fails with `WriterBusy`): the lock is free, the
   landing guard resumes an interrupted generation, and every stage is idempotent
   (ADR-0004, ADR-0005, ADR-0006). The live drill is Lead checkpoint 3.
+  *Update 2026-12-14 (Lead-directed), tested on tiny:* SIGKILL of the whole run during a Bronze
+  write and during `dbt build`: the lock was free at once and each rerun reached 14/14 with the
+  clean-run counts. SIGKILL of the orchestrator alone during `dbt build`: the orphaned stage kept
+  the lock, a second run exited 1 with `WriterBusy`, and a run after the orphan exited passed
+  14/14. Evidence: [M1 checkpoints evidence](../agentic-log/m1-checkpoints.md).
 
 ## Verification
 - Unit (`tests/unit/test_pipeline.py`): stage order; both gates before `dbt build`; a failing

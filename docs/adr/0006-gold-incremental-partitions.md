@@ -1,6 +1,8 @@
 # 0006. Gold horizon and incremental partitions
 
-- Status: Accepted (Lead, 2026-12-08, with the documented `insert_overwrite` limitations)
+- Status: Accepted (Lead, 2026-12-08, with the documented `insert_overwrite` limitations). Both
+  limitations and the recovery were reproduced in Lead checkpoint 3 (Claude-executed, Lead-reviewed;
+  Lead-directed update, 2026-12-14).
 - Date: 2026-12-08
 
 ## Context
@@ -48,10 +50,17 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   the build, because that date's counts would no longer add up, but this is untested; it runs
   after the models are written, so the stale rows would be in the table until a fix. Not seen
   on tiny or dev.
+  *Update 2026-12-14 (Lead-directed), tested on a handcrafted 5-event set, not at dev scale:*
+  a winning copy past the horizon emptied one date in `player_daily`; the stale row stayed and
+  `assert_horizon_split` failed the build on that date.
 - A Silver merge that moves an identity to another `event_date` (a new winner with a different
   `event_timestamp`) refreshes only the new date's watermark; the old date is not rebuilt and
   keeps a stale Gold row. `assert_horizon_split` is expected to fail on that date (untested).
   The generator is not expected to produce it: copies keep their original's `event_timestamp`.
+  *Update 2026-12-14 (Lead-directed), tested on the same handcrafted set:* the old date kept a
+  stale row and `assert_horizon_split` failed on it. `assert_game_health_event_totals` passed in
+  both cases: `game_health_daily` and `player_daily` were stale in the same way, so it cannot
+  detect them on its own.
 - **Recovery (unverified):** after `assert_horizon_split` or `assert_game_health_event_totals`
   fails, rebuild all four Gold models whole, in the pipeline container, selected together so
   every Gold singular test reruns (a test whose parents are not all selected may be skipped):
@@ -60,10 +69,22 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   rows as `player_daily`, so a stale `player_daily` date is assumed stale there too.
   Expected to restore correctness because a full refresh does the same work as the first build,
   which gave correct counts on tiny and dev. Not run.
+  *Update 2026-12-14 (Lead-directed), tested on the handcrafted set (dev scale not run):* the
+  full refresh of the four models passed every Gold test (30/30) and removed the stale rows; a
+  following normal build passed 43/43. **Prefix handling:** the command above rebuilds the
+  canonical Gold tables, because `db_prefix` defaults to `""`. For a prefixed run (`make
+  pipeline PREFIX=name`), add the prefix, or the canonical tables are rebuilt instead:
+  `dbt build --project-dir dbt --profiles-dir dbt/profiles --full-refresh --select player_daily
+  late_after_close revenue_daily game_health_daily --vars '{"db_prefix": "name_"}'`.
+  Hand-run dbt does not take the single-writer lock ([ADR-0008](0008-single-writer.md)): run it
+  only when no pipeline run is active.
 - **Open, Lead checkpoint 3:** reproduce both scenarios above (a date whose within-horizon rows
   all become late, and an identity moving to another `event_date`), check whether
   `assert_horizon_split` fails for each, and whether the full-refresh recovery restores
   correctness. Until then, detection is not claimed as guaranteed.
+  *Update 2026-12-14:* done ([M1 checkpoints evidence](../agentic-log/m1-checkpoints.md)): `assert_horizon_split` detected both scenarios on the
+  handcrafted set and the recovery restored correctness. Detection is still not claimed as
+  guaranteed for every input or at dev scale.
 - If the newest Silver rows fall only in partitions where a model writes nothing, that model's
   watermark does not advance and it re-scans those partitions next run (no rows change).
 - Every incremental run scans Silver for the changed partitions (dev rerun of Silver + Gold with

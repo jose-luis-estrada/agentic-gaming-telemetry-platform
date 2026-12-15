@@ -24,6 +24,10 @@ copying it (`cp .env.example .env`), so the agent never creates `.env`: that cop
 and CI runs use `.env.example` as the dummy fallback (M1 plan, decision D1).
 
 ## Lead checkpoints the agent must never do
+Exception, M1 closeout only (Lead, 2026-12-14): checkpoints 1 and 3 were Claude-executed and Lead-reviewed
+(`docs/agentic-log/m1-checkpoints.md`), and the Lead accepted them. This is not a precedent: checkpoints in
+later milestones stay Lead-only unless the Lead grants a new, explicit exception.
+
 1. Diagnose a deliberately broken s3a config.
 2. Author one Gold dbt model and its tests.
 3. Kill a run mid-write and prove rerun safety.

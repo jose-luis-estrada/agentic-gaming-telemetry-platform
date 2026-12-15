@@ -1,7 +1,8 @@
 # 0004. Bronze ingest and quarantine idempotency
 
 - Status: Accepted (Lead, 2026-12-08: keep the full-scan gate for M1; incremental validation
-  deferred to the post-M1 scalability evaluation)
+  deferred to the post-M1 scalability evaluation). Kill recovery updated with Lead checkpoint 3
+  results (Claude-executed, Lead-reviewed; Lead-directed update, 2026-12-14).
 - Date: 2026-12-08
 
 ## Context
@@ -47,14 +48,26 @@ rejects are matched to Bronze per row, never on business keys. Delta on s3a is s
 - **Kill recovery, argued (not run):** a kill before or during the ingest commit leaves Bronze
   unchanged (a Delta commit is atomic) and the rerun reads the same files; a kill during the
   gate's MERGE leaves quarantine at its previous version (one commit) and the rerun completes it.
+  - *Update 2026-12-14 (Lead-directed), tested:* a SIGKILL of the whole run during the first
+    ingest's write (12 data files, no Delta commit) left no table in the metastore and no Delta
+    log; the rerun created the table over the leftover files and ingested every file once
+    (tiny: 50,500 rows = 50,500 unique row keys, one commit). The leftover files stay on storage,
+    unreferenced by the log. A SIGKILL during `dbt build` left Bronze and quarantine without a
+    new commit on rerun. Evidence: [M1 checkpoints evidence](../agentic-log/m1-checkpoints.md).
+  - *Still argued, not run:* a kill during an append to an existing Bronze table, and a kill
+    during the gate's MERGE.
 - **Known window, argued (not run):** the first ingest of a source creates the table
   (`saveAsTable`, a Delta commit followed by metastore registration). A kill between the two
   leaves data at the table location without a metastore entry; the rerun is expected to fail
   rather than re-ingest, and would need a manual fix. Later ingests append to a registered table
   and are not affected.
+  *Update 2026-12-14:* still not run; checkpoint 3's kill landed before the commit, not in this
+  window.
 - **Open acceptance criteria:** spec section 9 (M1) "a run killed mid-write recovers on rerun" is not
   met by this ADR's evidence alone. It stays open until Lead checkpoint 3 (kill a run mid-write
   and prove rerun safety) and the Task 8 end-to-end rerun checks.
+  *Update 2026-12-14 (Lead-directed):* met for the tested cases above by Lead checkpoint 3
+  (Claude-executed, accepted by the Lead on 2026-12-14); the untested cases stay argued.
 - **What is ingested** (argued from the Spark read API; only the manifest refusal is tested):
   once the manifest exists, every `*.parquet` under
   `landing/<source>/` not yet in Bronze is ingested, including files landed later (they are new

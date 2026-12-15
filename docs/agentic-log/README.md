@@ -9,7 +9,7 @@ Evidence of how agent-assisted development is going in this project.
   dispatch table (historical), and one row per review round after M0.
 - [m0-closeout.md](m0-closeout.md): M0 acceptance, effort, limitations and debt carried into M1.
 - [m1-checkpoints.md](m1-checkpoints.md): M1 Lead checkpoints 1 (broken s3a config) and 3 (kill mid-write
-  and rerun), Claude-executed, Lead review pending.
+  and rerun), Claude-executed, accepted by the Lead (2026-12-14), and the Lead's decisions.
 
 Hook evidence (direct-invocation transcripts of the guard and post-edit hooks) is recorded below.
 
