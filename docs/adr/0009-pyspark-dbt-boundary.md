@@ -1,7 +1,7 @@
 # 0009. PySpark and dbt boundary
 
-- Status: Proposed (records the boundary the Lead approved in spec section 5 on 2026-11-28; written
-  in M1 Task 10 so the decision has its own record; Lead to accept)
+- Status: Accepted (Lead, 2026-12-15). Records the boundary the Lead approved in spec section 5 on
+  2026-11-28; written in M1 Task 10 so the decision has its own record. No new commitments.
 - Date: 2026-12-15
 
 ## Context
@@ -34,7 +34,8 @@ unambiguous.
 
 ## Consequences
 - Easier: each layer has one owner; Silver and Gold are plain SQL with dbt tests; adding a source
-  needs a contract YAML and a dbt source entry, not new ingestion code.
+  needs a contract YAML, a dbt source entry and its Silver models (Gold only where it is used),
+  but no new ingestion or gate code.
 - Harder: two engines share one metastore and one lake, so ordering matters (a row quarantined
   after it reached Silver is never removed, ADR-0005); this is why ADR-0008 enforces the order.
 - dbt-spark's session mode runs Spark inside the dbt process (ADR-0002): a dev and CI

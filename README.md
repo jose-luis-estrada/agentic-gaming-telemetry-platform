@@ -113,9 +113,9 @@ Start, stop, reset and troubleshooting: [docs/runbooks/local.md](docs/runbooks/l
 
 ## Continuous integration
 
-Every pull request runs three jobs (`.github/workflows/ci.yml`). `fast` is a required check on `main`;
-making `integration` and `dbt` required is pending (GitHub settings, the Lead's step). They run in
-parallel, so a PR waits about 33 minutes, about 41 runner minutes in total.
+Every pull request runs three jobs (`.github/workflows/ci.yml`). All three are required status
+checks on `main`, with "require branches to be up to date" on (branch protection, checked
+2026-12-15). They run in parallel, so a PR waits about 33 minutes, about 41 runner minutes in total.
 
 - `fast`: `uv sync --frozen`, `uv lock --check`, `make check`.
 - `integration`: builds the same Dockerfile on the amd64 runner, `make up`, the integration suite
@@ -134,8 +134,9 @@ The full list, with what is verified and what is not, is in
   before a Java stack trace.
 - **Memory is tight by design** (6 GiB pipeline, 1 GiB SeaweedFS); see the runbook if a container
   is OOM-killed.
-- A lake created before PR #13 (2026-12-08) has a `_manifest.json` without the `late_after_close`
-  ground truth: the pipeline refuses it. Use a new `PREFIX` or reset the stack (runbook).
+- **An existing un-prefixed lake decides the profile.** If it holds `dev`, an un-prefixed
+  `make pipeline PROFILE=tiny` is refused (`LandingConflict`); use `PREFIX=` (see above) or the
+  matching profile.
 - Local only: no orchestration (M2), no cloud (M5), the container runs as root (accepted for M1).
 
 ## Repository layout

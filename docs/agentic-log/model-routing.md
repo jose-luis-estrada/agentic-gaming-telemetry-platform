@@ -121,3 +121,6 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-14 | #17 | 2 (scoped to fixes; final) | opus | 41,842 | 16 | 66 s | Ready to merge | 0/0/2 | 0 | dec8484 |
 | 2026-12-15 | #18 | 1 | opus | 46,211 | 19 | 102 s | With fixes | 0/0/8 | 0 | e006f02 |
 | 2026-12-15 | #18 | 2 (scoped to fixes; final) | opus | 27,236 | 12 | 56 s | Ready to merge | 0/0/4 | 0 | 86c24ab |
+| 2026-12-15 | #19 | 1 | opus | 93,809 | 44 | 178 s | With fixes | 0/4/7 | 0 | 776f5ee |
+| 2026-12-15 | #19 | 2 (scoped to fixes) | opus | 49,479 | 21 | 82 s | Ready to merge | 0/0/1 | 0 | ea43dfc |
+| 2026-12-15 | #19 | 3 (scoped to fixes) | opus | 17,072 | 4 | 20 s | Ready to merge | 0/0/0 | 0 | ea9b6da |
