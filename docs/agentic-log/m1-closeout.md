@@ -14,7 +14,7 @@ Labels used below: **verified** (run, with evidence), **Lead-reported**, **assum
 | Clean clone → `cp .env.example .env && make up && make pipeline PROFILE=dev` succeeds on the Mac, following the README only | Met, verified, with two stated deviations | [Clean-clone validation](#clean-clone-validation) below. Deviations: the `cp` step is the Lead's (decision D1: without `.env` the Makefile uses `.env.example`, the same values); the image build reused the local Docker layer cache (fully uncached builds from a clean checkout run in CI on every PR) |
 | `make reconcile` passes for dev: Bronze 5,050,000; Silver 5,000,005; zero old-schema events after the first drift event; late fraction in tolerance; Gold within-horizon + `late_after_close` = Silver; quarantine matches seeds | Met, verified | 14/14 checks on fresh dev runs: prefix `devfresh_20261213b` (PR #15, ADR-0008 Verification) and the clean clone below |
 | Rerun of every stage is a no-op on row counts | Met, verified | Full dev rerun: landing skipped, 0 files ingested, 0 rejected, identical check values (ADR-0008; clean clone below) |
-| A run killed mid-write recovers on rerun | Met, verified for the tested cases | Checkpoint 3: kill during the first Bronze write, during `dbt build`, and between stages (`m1-checkpoints.md`). Untested: see Known limitations |
+| A run killed mid-write recovers on rerun | Met, verified for the tested cases | Checkpoint 3: kill during the first Bronze write, during `dbt build`, and between stages (`m1-checkpoints.md`). Untested cases: see [Untested](#untested) |
 | `dbt build` green with tests (unique/not_null on grains, relationships, custom dedup test); `dbt docs` lineage generated | Met, verified | PASS=43 (CI `dbt` job, every PR); `relationships` from `silver_purchases.player_id` to `silver_player_events`; `assert_dedup_winner`; `dbt docs generate` runs in `make pipeline` (`dbt/target/index.html`, `catalog.json`) |
 | CI required checks green on `main` | Partly met: see note | `fast`, `integration` and `dbt` green on PR #18's head and on `main` after merge. **Note:** on 2026-12-15 the GitHub API lists only `fast` as a required check on `main` (classic protection, no rulesets), so `integration` and `dbt` run but do not block merges yet. Lead action |
 | Tag `v0.1.0` + release notes | Draft ready; tag pending (Lead) | [docs/releases/v0.1.0.md](../releases/v0.1.0.md); the Lead tags and publishes after merge |
@@ -88,8 +88,8 @@ delete.
   `TruthUnavailable`). Use a prefix or reset (destructive, Lead's call).
 - **Root container with the repo bind-mounted** (ADR-0003): accepted by the Lead for the current
   local and CI environments; non-root hardening deferred until after M1.
-- **CI cost:** about 33 minutes of runner time per PR (two uncached image builds, `integration` the
-  longest), docs-only PRs included. Caching and runtime optimization deferred (Lead, 2026-12-15).
+- **CI cost:** about 41 runner minutes per PR (`integration` ~33, `dbt` ~7, `fast` ~1; two uncached
+  image builds) and about 33 minutes of waiting, since the jobs run in parallel; docs-only PRs included. Caching and runtime optimization deferred (Lead, 2026-12-15).
 - **dbt-spark session mode** and embedded Derby are dev and CI conveniences, not a production model.
 - **SeaweedFS STS start-up error** (ADR-0002) is logged and uninvestigated; no effect observed.
 - **pyspark 3.5.3 is an sdist**: its build dependencies are not pinned by `uv.lock` (ADR-0003).
@@ -99,6 +99,8 @@ delete.
 - Kill during an append to an existing Bronze table, during the gate MERGE, and the window of a
   first ingest before the table is registered (argued safe in ADR-0004, not run).
 - Gold partition-gap detection at dev scale (ADR-0006).
+- Recovery after an OOM kill (of the pipeline or SeaweedFS container): expected from stage
+  idempotency after `make up`, not run; the OOM-killed prefix `devfresh_20261213` was kept, not resumed.
 - Repeated fresh dev runs under memory pressure: two fresh runs and their reruns passed with
   `GOMEMLIMIT`, which is evidence, not a guarantee.
 - Delta 3.3.x with Spark 3.5.4 and 3.5.5 (ADR-0002).
@@ -123,8 +125,8 @@ Hadoop match and exact pins (ADR-0003, PR #8); `types-PyYAML` with `pyyaml`; CI
 
 ## Effort
 
-- 37 review rounds through PR #18, 2,431 s of reviewer time (`model-routing.md`); this PR's rounds
-  land with the next log change. Orchestrator time and Lead active minutes for M1 are not recorded.
+- 30 M1 review rounds (PR #7 to #18 and the checkpoint 2 pre-PR review), 2,110 s of reviewer time
+  (`model-routing.md`); this PR's rounds land with the next log change. Orchestrator time and Lead active minutes for M1 are not recorded.
 - 39 interventions logged since 2026-12-01 (`interventions.md`).
 - The workflow change effective 2026-12-02 (inline implementation, one reviewer per round) has M1
   data now; whether it saved tokens or cost compared with M0 is not analysed here (M2 comparison

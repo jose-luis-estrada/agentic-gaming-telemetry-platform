@@ -63,7 +63,7 @@ def test_stack_jobs_run_their_checks_in_order(job: str, commands: list[str]) -> 
 
 
 @pytest.mark.parametrize("job", ["integration", "dbt"])
-def test_stack_jobs_time_out_per_step_and_keep_no_git_token(job: str) -> None:
+def test_stack_jobs_time_out_per_step(job: str) -> None:
     steps = _workflow()["jobs"][job]["steps"]
     # A step timeout is a failure, so the diagnostics step (if: failure()) still runs on a hang.
     for step in steps:
@@ -91,8 +91,8 @@ def test_stack_jobs_always_tear_down_and_never_create_a_dotenv(job: str) -> None
     writes_dotenv = re.compile(r"(>|cp\s.*|tee\s.*)\s*\.env\b(?!\.)")
     assert not any(writes_dotenv.search(r) for r in _runs({"steps": steps}))
     assert not any("ENV_FILE" in r for r in _runs({"steps": steps}))  # no override of the fallback
-    workflow, job = _workflow(), _workflow()["jobs"][job]
-    for scope in [workflow, job, *steps]:
+    workflow = _workflow()
+    for scope in [workflow, workflow["jobs"][job], *steps]:
         assert "ENV_FILE" not in (scope.get("env") or {}), scope
 
 

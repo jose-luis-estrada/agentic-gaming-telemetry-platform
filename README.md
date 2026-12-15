@@ -113,7 +113,9 @@ Start, stop, reset and troubleshooting: [docs/runbooks/local.md](docs/runbooks/l
 
 ## Continuous integration
 
-Every pull request runs three required jobs (`.github/workflows/ci.yml`):
+Every pull request runs three jobs (`.github/workflows/ci.yml`). `fast` is a required check on `main`;
+making `integration` and `dbt` required is pending (GitHub settings, the Lead's step). They run in
+parallel, so a PR waits about 33 minutes, about 41 runner minutes in total.
 
 - `fast`: `uv sync --frozen`, `uv lock --check`, `make check`.
 - `integration`: builds the same Dockerfile on the amd64 runner, `make up`, the integration suite
@@ -149,8 +151,8 @@ The full list, with what is verified and what is not, is in
 
 ## Working on this repository
 
-Work happens on feature branches and lands through pull requests; all three CI jobs must pass and
-the Lead reviews and merges. Direct commits and pushes to `main` are not allowed. See
+Work happens on feature branches and lands through pull requests; CI must pass and the Lead
+reviews and merges. Direct commits and pushes to `main` are not allowed. See
 [CLAUDE.md](CLAUDE.md) for the agent's rules and autonomy boundaries.
 
 ## Links

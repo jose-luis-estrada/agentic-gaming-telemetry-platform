@@ -40,8 +40,9 @@ incremental merge on the business key (ADR-0005) and Gold rewrites whole `event_
 `dbt build` and between stages (`docs/agentic-log/m1-checkpoints.md`).
 
 Two Gold cases are not repaired by a normal rerun (ADR-0006): a partition that became empty, and an
-event whose `event_date` moved. `dbt test` (`assert_horizon_split`) reports both; repair Gold with a
-full refresh of the Gold models only, with no pipeline run active:
+event whose `event_date` moved. `assert_horizon_split` detected both on a handcrafted set, but
+detection is not guaranteed for every input or at dev scale (ADR-0006). Repair Gold with a full
+refresh of the Gold models only, with no pipeline run active:
 
 ```bash
 make shell
@@ -79,14 +80,14 @@ missing files, or files would exist without tables.
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
-| A stage exits 137, or `docker inspect telemetry-pipeline-1 --format '{{.State.OOMKilled}}'` (or `telemetry-seaweedfs-1`) is `true` | A container hit its memory limit (pipeline 6 GiB, SeaweedFS 1 GiB). Most likely in a fresh dev `dbt build`. | Rerun the same `make pipeline` command; it resumes safely. Give Docker Desktop about 8 GB and stop other stacks. Do not raise limits without updating ADR-0008. |
-| `WriterBusy` | Another pipeline run (or one of its stages) holds the lock. | Wait for it; `docker top telemetry-pipeline-1` shows what runs. The lock is released when the last process holding it exits. |
-| `LandingConflict: landing holds profile ...` | The landing (un-prefixed or the given prefix) already holds a different profile or seed. Nothing was changed. | Use a new `PREFIX`, or reset. |
-| `LandingConflict: _manifest.json is unreadable (...)` | The manifest does not match the current ground-truth schema, for example a lake generated before PR #13 (2026-12-08), which has no `late_after_close`. | Use a new `PREFIX`, or reset. |
-| `LandingConflict: ... interrupted generation` or `... no manifest` | A generate run was killed, or the landing holds foreign files. | Inspect the landing; for an interrupted run of the same profile, rerun the same command. |
-| `TruthUnavailable` (reconcile) | No usable `_manifest.json` for that landing (generate never finished, or an old manifest). | Run `make pipeline` for that profile and prefix first. |
+| A stage exits 137, or `docker inspect telemetry-pipeline-1 --format '{{.State.OOMKilled}}'` (or `telemetry-seaweedfs-1`) is `true` | A container hit its memory limit (pipeline 6 GiB, SeaweedFS 1 GiB). Most likely in a fresh dev `dbt build`. | `make up` (idempotent; it restarts a stopped container, for example an OOM-killed SeaweedFS), then rerun the same `make pipeline` command. Recovery is expected from stage idempotency but untested after an OOM kill. Give Docker Desktop about 8 GB and stop other stacks. Do not raise limits without updating ADR-0008. |
+| Error `another pipeline run holds /metastore/pipeline.lock; wait for it to finish` (exit 1) | Another pipeline run (or one of its stages) holds the lock. | Wait for it; `docker top telemetry-pipeline-1` shows what runs. The lock is released when the last process holding it exits. |
+| Error `landing holds profile '...' seed ..., not ...: reset the lake or use another --prefix` | The landing (un-prefixed or the given prefix) already holds a different profile or seed. Nothing was changed. | Use a new `PREFIX`, or reset. |
+| Error `_manifest.json is unreadable (...); refusing to touch it` | The manifest does not match the current ground-truth schema, for example a lake generated before PR #13 (2026-12-08), which has no `late_after_close`. | Use a new `PREFIX`, or reset. |
+| Error `landing holds an interrupted generation of ...` or `landing has files but no manifest ...` | A generate run was killed, or the landing holds foreign files. | Inspect the landing; for an interrupted run of the same profile, rerun the same command. |
+| Error `_manifest.json ... is unreadable ...: it was written by an older generator` or `no _manifest.json ...` (reconcile) | No usable `_manifest.json` for that landing (generate never finished, or an old manifest). | Run `make pipeline` for that profile and prefix first. |
 | `StorageUnavailable` at start | SeaweedFS not up, wrong endpoint, or the bucket is missing. | `make up` (it waits for health and creates the bucket); `make bucket` on its own. |
-| A stage hangs for minutes with no output, then fails with a Java stack trace about `s3a`, `UnknownHost` or retries | A Spark-side s3a setting is wrong (finding F1): the start-up check uses pyarrow, not Spark's config, so it passes. | Check `docker/spark-defaults.conf`, especially `fs.s3a.path.style.access true` and the endpoint. A thread dump: `docker compose exec pipeline sh -c 'kill -QUIT <java pid>'`, then `docker logs`. |
+| A stage hangs for minutes with no output, then fails with a Java stack trace about `s3a`, `UnknownHost` or retries | A Spark-side s3a setting is wrong (finding F1): the start-up check uses pyarrow, not Spark's config, so it passes. | Check `docker/spark-defaults.conf`, especially `fs.s3a.path.style.access true` and the endpoint. A thread dump: find the Java pid with `docker top telemetry-pipeline-1`, run `docker exec telemetry-pipeline-1 kill -QUIT <pid>`; the dump appears in the terminal running `make pipeline`. |
 | SeaweedFS log line `Failed to load IAM configuration: no signing key found for STS service` | Known start-up message (ADR-0002). | None needed; static keys work. |
 | `dbt test` fails `assert_horizon_split` | Stale Gold partition (see Rerun and recover). | Full refresh of the Gold models. |
 | Integration or e2e tests fail with metastore lock errors | Two test runs (or a test and a pipeline) share the one Derby metastore. | Run `make test-integration` and `make test-e2e` one at a time, with no pipeline running. |
