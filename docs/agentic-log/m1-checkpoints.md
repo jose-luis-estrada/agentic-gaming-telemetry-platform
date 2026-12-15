@@ -4,7 +4,7 @@
   remaining checkpoints to "Claude-executed, Lead-reviewed" (fast M1 closeout; M2 deferred). Claude Code ran
   the drills, diagnosed the failures and wrote this record. The Lead did not perform the troubleshooting.
   Checkpoint 2 (`game_health_daily`) was done by the Lead (PR #14).
-- **When and where:** 2026-12-14 (container clock 2026-12-15 06:04 to 06:59 UTC), `main` = `59fcd8e`, local
+- **When and where:** 2026-12-14 local time (container clock in UTC: 2026-12-15 06:04 to 06:59), `main` = `59fcd8e`, local
   Compose stack on the arm64 Mac, pipeline image built from `main`.
 - **Data:** `tiny` profile or handcrafted rows only, each drill under its own prefix (`cp1_20261214`,
   `cp3k1_20261214`, `cp3k2_20261214`, `cp3s_20261214`). Nothing was deleted; the prefixes are kept until the
@@ -23,8 +23,9 @@
 `spark.hadoop.fs.s3a.path.style.access false` (instead of `true`), a common misconfiguration against
 S3-compatible stores. It was injected only into a copy of `spark-defaults.conf` at `/tmp/cp1-broken` inside the
 pipeline container and used by one run through `SPARK_CONF_DIR`. The image's
-`/opt/spark/conf/spark-defaults.conf` was not changed (sha256 `dd908955...` before and after), no tracked file
-was changed, and the copy was removed afterwards.
+`/opt/spark/conf/spark-defaults.conf` was not changed (sha256 `dd908955...` at injection, at removal and when
+re-collected after the drills: `cp1_conf_and_dns.txt`), no tracked file was changed, and the copy was removed
+afterwards.
 
 ```
 docker exec -w /work -e SPARK_CONF_DIR=/tmp/cp1-broken telemetry-pipeline-1 \
@@ -43,10 +44,11 @@ docker exec -w /work -e SPARK_CONF_DIR=/tmp/cp1-broken telemetry-pipeline-1 \
   `AWSClientIOException: getFileStatus on s3a://lake/warehouse/cp1_20261214_bronze.db` →
   Hive `MetaException` while creating the Bronze database.
 
-### Root cause
+### Root cause (verified, except the retry budget)
 With path-style access off, s3a uses virtual-hosted addressing and puts the bucket in the host name:
 `http://lake.seaweedfs:8333/...` instead of `http://seaweedfs:8333/lake/...`. Docker's DNS knows only the
-service name (`getent hosts seaweedfs` → `172.22.0.2`; `getent hosts lake.seaweedfs` → not resolvable), so
+service name (`getent hosts seaweedfs` → `172.22.0.2`; `getent hosts lake.seaweedfs` → not resolvable; run in
+the pipeline container during the session and again after the drills, archived in `cp1_conf_and_dns.txt`), so
 every request fails. The SDK treats the DNS failure as retryable and s3a adds its own retries, which is why
 the stage hangs for minutes before failing. The exact retry budget was not measured (assumed: the Hadoop
 3.3.4 defaults for `fs.s3a.attempts.maximum` and `fs.s3a.retry.*`).
@@ -55,9 +57,10 @@ the stage hangs for minutes before failing. The exact retry budget was not measu
 `check_storage` (`src/telemetry/environment/config.py`) probes the bucket with a **pyarrow** S3 client
 built from `config/environments/local.yaml` and the credential variables. It never reads
 `spark-defaults.conf`, so a fault in the Spark/Hadoop s3a settings passes the preflight. The existing e2e
-test covers wrong credentials (caught in under 60 s), not Spark-side settings. Against Review Focus 5
-("fail fast with one clear error naming endpoint and bucket, never a hang or a Java stack trace only"),
-this fault produced both a 13-minute hang and a Java stack trace. Not fixed here (no code changes in this
+test covers wrong credentials (caught in under 60 s), not Spark-side settings. Review Focus 5 lists
+SeaweedFS not ready, a missing bucket and wrong credentials; a Spark-side setting is outside that list, but
+this fault produced the failure mode Focus 5 rules out for those causes: a hang of 800.6 s (about 13 minutes)
+followed by a Java stack trace only. An analogous gap, not a violation of Focus 5 as written. Not fixed here (no code changes in this
 PR); options are in "Decisions for the Lead".
 
 ### Recovery (verified)
@@ -99,17 +102,17 @@ read S3 every 0.2 s and fired as soon as a table directory held data files but n
 
 | Drill | Killed when | State after the kill | Rerun | Result |
 |---|---|---|---|---|
-| **K1** ingest | first Bronze write of `player_events`: 12 data files, 0 commits | Bronze database exists with **no table**; 13 orphan objects at the table location; lock free | rc 0, 148 s; 999 files / 50,500 rows ingested once; dbt PASS=43; reconcile 14/14 | Bronze 50,500 = 50,500 unique row keys, one commit (`0:CREATE TABLE AS SELECT`); all counts equal the reference |
+| **K1** ingest | first Bronze write of `player_events`: 12 data files seen by the watcher, 0 commits | Bronze database exists with **no table**; 13 objects at the table location in the post-kill snapshot (one more file landed between the watcher's read and the SIGKILL); lock free | rc 0, 148 s; 999 files / 50,500 rows ingested once; dbt PASS=43; reconcile 14/14 | Bronze 50,500 = 50,500 unique row keys, one commit (`0:CREATE TABLE AS SELECT`); all counts equal the reference |
 | **K2** `dbt build` | model 1 of 43, `silver_player_events` first write: 5 data files, 0 commits | Bronze (v0) and quarantine (v1) committed; Silver no table | rc 0, 137 s; dbt PASS=43; reconcile 14/14 | Bronze still v0 and quarantine still v1 (rerun added no commit); Silver 49,992 = 49,992 unique identities |
-| **K3** orchestrator only | `dbt build` of a rerun on the K2 prefix | dbt stage orphaned, still holding the inherited lock | second run while the orphan lived: **rc 1, `another pipeline run holds /metastore/pipeline.lock`**; orphan exited 35 s later; third run rc 0, 14/14 | ADR-0008 behaviour live; after K2 rerun + K3 + two more full runs, no table gained a commit |
+| **K3** orchestrator only | `dbt build` of a rerun on the K2 prefix | dbt stage orphaned, still holding the inherited lock | second run while the orphan lived: **rc 1, `another pipeline run holds /metastore/pipeline.lock`**; orphan exited 35 s later; third run rc 0, 14/14 | ADR-0008 behaviour live; after the K2 rerun and all K3 runs, no table gained a commit (run order, including one aborted K3 attempt, in `k3_run_order.txt`) |
 
-- The killed writes leave **unreferenced data files** (K1: 13, K2: 5; counted against `inputFiles()` of the
-  committed table). Readers never see them because the Delta log does not reference them. `VACUUM` would
+- The killed writes leave **unreferenced data files**: K1 13 and K2 5 `.parquet` files at the table location
+  that the committed table's `inputFiles()` does not list (`orphans.txt`). Readers never see them because the Delta log does not reference them. `VACUUM` would
   remove them; not run.
 - The kill-before-commit case left no metastore entry and no Delta log, and Delta created the table over the
   orphan files without error.
 
-### ADR-0006 scenarios (verified)
+### ADR-0006 scenarios (verified on a handcrafted 5-event set, not at dev scale)
 Handcrafted data under `cp3s_20261214` (5 events, 1 purchase). Round 1: A and M on 2026-01-01, X alone on
 2026-01-02, C on 2026-01-03, all on time; `dbt build` PASS=43. Round 2 adds two later copies that win the
 dedup (producer 2 > 1) inside the 72h window:
@@ -131,9 +134,10 @@ Per date (Silver / `sum(player_daily.events)` / `late_after_close` / `sum(game_h
   until the fix, because the test runs after the models are written. `assert_game_health_event_totals`
   **passed**: it compares `game_health_daily` with `player_daily`, and both were stale in the same way, so it
   cannot detect this case on its own.
-- **Recovery:** the ADR-0006 command, with the prefix variable,
+- **Recovery:** the ADR-0006 command plus `--vars db_prefix` (and scratch `--target-path`/`--log-path`),
   `dbt build ... --full-refresh --select player_daily late_after_close revenue_daily game_health_daily
-  --vars '{"db_prefix": "cp3s_20261214_"}'`, rc 0, PASS=30 (all Gold tests, including both singular tests);
+  --vars '{"db_prefix": "cp3s_20261214_"}'`, rc 0, PASS=30 (all Gold tests, including the three singular
+  tests `assert_horizon_split`, `assert_game_health_event_totals` and `assert_revenue_counts_every_purchase`);
   every date splits correctly and the stale rows are gone. A following normal `dbt build`: PASS=43, values
   unchanged.
 - The full refresh logs `ERROR HiveAlterHandler: Failed to alter table ...` followed by Spark's fallback
@@ -161,7 +165,9 @@ Per date (Silver / `sum(player_daily.events)` / `late_after_close` / `sum(game_h
 2. **Checkpoint status:** accept checkpoints 1 and 3 as Claude-executed, or name the parts you want to redo.
 3. **ADR follow-ups after acceptance** (status notes only, per ADR-0001): ADR-0004 "open acceptance criteria"
    and ADR-0008 recovery → evidenced here; ADR-0006 "Recovery (unverified)" and "Open, Lead checkpoint 3" →
-   reproduced and verified here, including that `assert_game_health_event_totals` does not detect the case.
+   reproduced and verified here on a handcrafted 5-event set (not at dev scale), including that
+   `assert_game_health_event_totals` does not detect the case. The ADR-0006 recovery command should then show
+   `--vars '{"db_prefix": ...}'` for prefixed runs, so nobody rebuilds canonical Gold by accident.
 4. **CLAUDE.md** still lists checkpoints 1 and 3 as "never done by the agent". This change of approach is
    recorded here; whether to reword CLAUDE.md is your call.
 5. **Cleanup** of the four drill prefixes (lake `_it/<prefix>/` and `<prefix>_*.db`), when you want it.
