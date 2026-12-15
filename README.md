@@ -51,7 +51,7 @@ make pipeline PROFILE=tiny   # generate, ingest, gate, dbt build + tests, dbt do
 ```
 
 The first `make up` builds the image (several minutes). `PROFILE=tiny` (50,500 landed events)
-takes a few minutes; a fresh `PROFILE=dev` run (5,050,000 landed events) took about 9 minutes on
+takes a few minutes; a fresh `PROFILE=dev` run (5,050,000 landed events) took 9–10 minutes on
 the reference Mac (Docker Desktop with 7.75 GiB), and a rerun about 4.
 
 All checkouts on one machine share the Compose project `telemetry`, and with it the lake and
