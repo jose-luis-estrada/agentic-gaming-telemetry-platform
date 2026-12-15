@@ -36,6 +36,8 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # the checkout is bind-mounted into a root container
       - name: Build and start the stack
         run: make up
       - name: Record image architecture and disk
@@ -44,8 +46,10 @@ jobs:
           df -h /
       # Includes the ADR-0002 stack checks (test_stack_smoke, dbt incremental compatibility) on amd64.
       - name: Integration tests
+        timeout-minutes: 45  # 22 min measured; a step timeout still runs the diagnostics
         run: make test-integration
       - name: Tiny end-to-end pipeline and reconcile
+        timeout-minutes: 15  # 6 min measured
         run: make test-e2e
       - name: Container state and logs on failure
         if: failure()
@@ -64,12 +68,15 @@ jobs:
   dbt:
     name: dbt
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false  # the checkout is bind-mounted into a root container
       - name: Build and start the stack
         run: make up
       - name: Tiny pipeline with dbt build and tests
+        timeout-minutes: 15  # 4.3 min measured
         run: make pipeline PROFILE=tiny
       - name: Container state and logs on failure
         if: failure()
