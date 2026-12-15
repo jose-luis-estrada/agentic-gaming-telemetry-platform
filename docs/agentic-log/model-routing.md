@@ -117,3 +117,7 @@ because committing them in the reviewed PR would change its head SHA.
 | 2026-12-14 | #16 | 1 | sonnet | 110,943 | 44 | 98 s | With fixes | 0/2/7 | 0 | 3e4c52b |
 | 2026-12-14 | #16 | 2 (scoped to fixes) | sonnet | 27,828 | 8 | 27 s | With fixes | 0/0/3 | 0 | b700fb6 |
 | 2026-12-14 | #16 | 3 (scoped to fixes; final) | sonnet | 17,211 | 4 | 12 s | Ready to merge | 0/0/1 | 0 | a4e2099 |
+| 2026-12-14 | #17 | 1 | opus | 56,719 | 25 | 190 s | With fixes | 0/1/7 | 0 | a8c445f |
+| 2026-12-14 | #17 | 2 (scoped to fixes; final) | opus | 41,842 | 16 | 66 s | Ready | 0/0/2 | 0 | dec8484 |
+| 2026-12-15 | #18 | 1 | opus | 46,211 | 19 | 102 s | With fixes | 0/0/8 | 0 | e006f02 |
+| 2026-12-15 | #18 | 2 (scoped to fixes; final) | opus | 27,236 | 12 | 56 s | Ready | 0/0/4 | 0 | 86c24ab |

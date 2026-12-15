@@ -60,9 +60,15 @@ preparing D5, two facts changed the dbt and mypy pins:
   dependencies (for example setuptools) that `uv.lock` does not pin. Known residual.
 - The container runs as root and bind-mounts the whole repository, so a real `.env` is visible as a file inside it,
   and on Linux hosts files written in `/work` are root-owned. Known residual, to revisit with the CI job (PR 9).
+  *Update 2026-12-15 (Lead decision):* reviewed with the CI job and **accepted** for the current local and CI
+  environments: CI uses only the dummy `.env.example` values, a read-only token that the checkout no longer
+  persists, and an ephemeral runner. Non-root container hardening is deferred until after M1.
 - The image is 5.58 GB (arm64), above the ~5.3-5.4 GB estimate: it holds the JRE, Python, pyspark (with jars),
   dbt and the dev tools (one lock).
 - Not yet verified on amd64; the CI integration job (M1 PR 9) is the amd64 proof.
+  *Update 2026-12-15, verified:* the image builds and passes the integration and end-to-end suites on the amd64
+  runner (CI runs 49488633456 (`e006f02`) and 49493881937 (`86c24ab`), PR #18). `docker image inspect` reports 2,263,882,260 bytes there; that is not the same
+  measure as Docker Desktop's 5.58 GB above, so no size comparison is made.
 
 ## Verification
 All on the arm64 Docker Desktop host (about 7.75 GiB), branch `feat/pipeline-image`.

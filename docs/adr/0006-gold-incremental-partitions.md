@@ -84,8 +84,7 @@ writes `game_health_daily` (checkpoint 2); the agent writes the other three Gold
   correctness. Until then, detection is not claimed as guaranteed.
   *Update 2026-12-14:* done ([M1 checkpoints evidence](../agentic-log/m1-checkpoints.md)):
   `assert_horizon_split` detected both scenarios on the handcrafted set and the recovery restored
-  correctness. Detection is still not claimed as
-  guaranteed for every input or at dev scale.
+  correctness. Detection is still not claimed as guaranteed for every input or at dev scale.
 - If the newest Silver rows fall only in partitions where a model writes nothing, that model's
   watermark does not advance and it re-scans those partitions next run (no rows change).
 - Every incremental run scans Silver for the changed partitions (dev rerun of Silver + Gold with
