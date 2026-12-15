@@ -10,8 +10,8 @@
   `main` = `59fcd8e`, local
   Compose stack on the arm64 Mac, pipeline image built from `main`.
 - **Data:** `tiny` profile or handcrafted rows only, each drill under its own prefix (`cp1_20261214`,
-  `cp3k1_20261214`, `cp3k2_20261214`, `cp3s_20261214`). Nothing was deleted; the prefixes are kept until the
-  Lead decides on cleanup.
+  `cp3k1_20261214`, `cp3k2_20261214`, `cp3s_20261214`). Nothing was deleted during the drills; the prefixes were
+  removed afterwards with the Lead's approval (see "Lead decisions (2026-12-14)", item 4).
 - **Canonical and dev data untouched (verified):** a read-only snapshot (file count and bytes per lake prefix,
   row count and latest Delta version per table) of canonical (`landing/`, `bronze`, `quarantine`, `silver`,
   `gold`) and of `devfresh_20261213`, taken before and after all drills, is identical (canonical: landing
@@ -191,4 +191,8 @@ After reviewing this record (PR #16, merged as `3049d2f`), the Lead decided:
    `cp1_20261214_*`, `cp3k1_20261214_*`, `cp3k2_20261214_*`, `cp3s_20261214_*` (bronze, quarantine, silver,
    gold) dropped, and their 20 lake paths (`lake/_it/<prefix>/`, `lake/warehouse/<prefix>_<layer>.db/`,
    including the empty directory entries SeaweedFS keeps) deleted. Canonical data and `devfresh_20261213`
-   are unchanged (snapshots before and after identical); no other dataset was touched.
+   are unchanged (snapshots before and after identical, archived); no other dataset was touched. Archived
+   after the cleanup: no drill database or file left (`inventory_mid.json`) and no drill directory entry
+   left, 189 entries under `_it` and 394 under `warehouse` (`lake_entries_after_cleanup.txt`, re-collected
+   read-only). The counts before the directory removal (193 and 410) were observed in the session but not
+   archived as files.

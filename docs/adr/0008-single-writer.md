@@ -43,7 +43,8 @@ single writer in the orchestrator, test them, and add no extra full Bronze scan.
   dbt test starts a second JVM next to it and `SparkSession.stop()` does not end the JVM.
   SeaweedFS keeps its 1 GiB limit with a Go soft limit (`GOMEMLIMIT: 700MiB` in `compose.yaml`):
   without it, a fresh dev `dbt build` got SeaweedFS OOM-killed (2026-12-13). The soft limit makes
-  that kill less likely; it was verified on one fresh dev run and one rerun, not guaranteed.
+  that kill less likely; it was verified on one fresh dev run and one rerun (see Verification, Memory;
+  PR #15), not guaranteed.
 - No runtime "every Bronze row is gated" precondition before dbt: it would cost another Spark
   start and a full Bronze scan (Lead D3).
 
