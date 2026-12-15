@@ -29,6 +29,11 @@ def spark() -> Iterator[SparkSession]:
         .config("spark.driver.memory", "1g")
         .getOrCreate()
     )
+    # The setting only applies if this call started the JVM; fail loudly if it got the 3g default.
+    jvm = session.sparkContext._jvm
+    assert jvm is not None
+    max_heap = jvm.java.lang.Runtime.getRuntime().maxMemory()
+    assert max_heap <= 1.05 * 2**30, f"integration Spark heap {max_heap / 2**30:.2f} GiB, not 1 GiB"
     yield session
     session.stop()
 
