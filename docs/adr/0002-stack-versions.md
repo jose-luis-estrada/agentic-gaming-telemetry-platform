@@ -63,6 +63,10 @@ Pin pyspark to exactly 3.5.3, not the latest 3.5.x (see below).
     (stages must run sequentially); multi-writer would need e.g. a DynamoDB-backed log store.
   - Verified on arm64 only: the images and jars are not proven on amd64 (GitHub CI runners).
     M1's CI integration job must re-run these checks on amd64.
+    *Update 2026-12-15 (Task 10), verified:* the CI `integration` job builds the same Dockerfile on
+    the amd64 runner (image `linux/amd64`) and passes the integration suite, including
+    `test_stack_smoke` and `test_dbt_incremental_compat`, 20/20, plus the tiny end-to-end pipeline
+    (CI runs 49488633456 (`e006f02`) and 49493881937 (`86c24ab`), PR #18). It now runs on every PR as a required check.
   - dbt session mode runs Spark inside the dbt process. It is a dev and CI convenience only,
     not a production execution model.
   - Embedded Derby is single-process: two Spark processes cannot hold the metastore at the same
